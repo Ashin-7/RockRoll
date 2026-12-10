@@ -45,8 +45,11 @@ function mockCatalog() {
         { index: 1, matched: true, album: second, matchMethod: 'title', position: 2, note: '初稿二' },
         { index: 2, matched: false, inputTitle: '不存在', inputArtistName: '未知艺人', position: 3, note: '' },
       ] });
-      case '/api/admin/curation/publish':
-        return dataResponse({ collectionId: 'published', title: '策展榜单', itemCount: 2 }, 201);
+      case '/api/admin/curation/publish': {
+        const { title, items } = JSON.parse(String(options?.body));
+        return dataResponse({ collectionId: 'published', title, itemCount: items.length,
+          createdAlbumCount: items.filter((item: { newAlbum?: unknown }) => item.newAlbum).length }, 201);
+      }
       default: throw new Error('Unexpected API path ' + path);
     }
   });
@@ -163,4 +166,45 @@ it('exports a filtered prompt, verifies a pasted draft and publishes it in previ
       items: [{ albumId: 'second', note: '修改后的乐评', position: 1 }, { albumId: 'record', note: '初稿一', position: 2 }] }),
   }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('generates a free prompt without candidates and publishes checked unmatched albums', async () => {
+  const fetch = mockCatalog();
+  const user = userEvent.setup();
+  render(<AlbumListPage collectionId={collection.id} session={session} />);
+  await user.click(screen.getByRole('button', { name: /AI 策展组榜/ }));
+  const editor = within(screen.getByRole('dialog', { name: 'AI 策展组榜' }));
+  expect(editor.getByRole('button', { name: '库内候选' })).toHaveAttribute('aria-pressed', 'true');
+  const free = editor.getByRole('button', { name: '自由推荐（不限于库内）' });
+  await user.click(free);
+  expect(free).toHaveAttribute('aria-pressed', 'true');
+  expect(editor.queryByLabelText('曲风筛选')).not.toBeInTheDocument();
+  expect(editor.queryByLabelText('候选池数量')).not.toBeInTheDocument();
+  await user.type(editor.getByLabelText('榜单主题'), '爵士放克');
+  await user.click(editor.getByRole('button', { name: '生成提示词' }));
+  const prompt = await editor.findByLabelText<HTMLTextAreaElement>('提示词预览');
+  expect(prompt.value).toContain('榜单主题：爵士放克');
+  await user.click(editor.getByRole('button', { name: '一键复制提示词' }));
+  expect(await editor.findByText('提示词已复制。')).toBeInTheDocument();
+
+  const newAlbum = { title: '不存在', artistName: '未知艺人', releaseYear: 1975, styles: ['Funk'] };
+  await user.click(editor.getByLabelText('粘贴 Chat 回复'));
+  await user.paste(JSON.stringify({ title: '自由推荐', items: [{ title: record.title }, { title: second.title }, newAlbum] }));
+  await user.click(editor.getByRole('button', { name: '解析并核验库内专辑' }));
+  expect(await editor.findByText('库中暂无，发布时自动新建')).toBeInTheDocument();
+  const checkbox = editor.getByRole('checkbox', { name: '入选 不存在' });
+  expect(checkbox).toBeChecked();
+  await user.click(checkbox);
+  expect(checkbox).not.toBeChecked();
+  await user.click(checkbox);
+  await user.click(editor.getByRole('button', { name: '上移 不存在' }));
+  await user.click(editor.getByRole('button', { name: '发布为正式榜单' }));
+  await waitFor(() => expect(window.location.hash).toBe('#archive/published'));
+  expect(fetch.mock.calls.some(([path]) => path.startsWith('/api/admin/curation/candidates'))).toBe(false);
+  expect(fetch).toHaveBeenCalledWith('/api/admin/curation/publish', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ title: '自由推荐', description: '', items: [
+      { albumId: 'record', note: '初稿一', position: 1 }, { newAlbum, note: '', position: 2 },
+      { albumId: 'second', note: '初稿二', position: 3 },
+    ] }),
+  }));
 });

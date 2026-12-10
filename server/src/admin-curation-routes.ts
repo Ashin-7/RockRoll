@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { catalogUuid, InvalidCatalogInput } from './admin-catalog-input.js';
 import { CatalogRecordNotFound } from './admin-catalog.js';
-import { adminCurationQueries, type CandidateFilters, type DraftItem, type PublishDraft } from './admin-curation.js';
+import { adminCurationQueries, type CandidateFilters, type DraftItem, type NewCurationAlbum, type PublishDraft } from './admin-curation.js';
 import { createErrorPayload } from './api-errors.js';
 import type { requireAdmin as RequireAdmin } from './app.js';
 import type { DatabaseConnection } from './database.js';
@@ -74,17 +74,47 @@ function matchingAlbumId(id: string): string | null {
   }
 }
 
+function readNewAlbum(value: unknown): NewCurationAlbum {
+  const input = record(value, 'newAlbum');
+  const title = optionalText(input.title, 'newAlbum.title');
+  const artistName = optionalText(input.artistName, 'newAlbum.artistName');
+  if (!title || title.length > 200) invalid('newAlbum.title');
+  if (artistName.length > 200) invalid('newAlbum.artistName');
+  const releaseYear = input.releaseYear === undefined ? null : input.releaseYear;
+  if (releaseYear !== null && (typeof releaseYear !== 'number' || !Number.isInteger(releaseYear) ||
+    releaseYear < 1900 || releaseYear > 2100)) invalid('newAlbum.releaseYear');
+
+  const styles = input.styles === undefined ? [] : input.styles;
+  if (!Array.isArray(styles) || styles.length > 12) invalid('newAlbum.styles');
+  return { title, artistName, releaseYear, styles: styles.map((style: unknown) => {
+    if (typeof style !== 'string' || style.length > 40) invalid('newAlbum.styles');
+    return optionalText(style, 'newAlbum.styles');
+  }) };
+}
+
 function readPublish(body: unknown): PublishDraft {
   const input = record(body, 'body');
   const title = optionalText(input.title, 'title');
   if (!title) invalid('title');
   if (input.replaceItems !== undefined && typeof input.replaceItems !== 'boolean') invalid('replaceItems');
-  const items = readItems(input.items).map((item, index) => ({
-    albumId: catalogUuid(item.albumId, 'albumId').toLowerCase(),
-    position: readPosition(item.position, index + 1),
-    note: optionalText(item.note, 'note', false),
-  }));
-  if (new Set(items.map(item => item.albumId)).size !== items.length) invalid('duplicate albumId');
+  const albumIds = new Set<string>();
+  const newAlbumKeys = new Set<string>();
+  const items = readItems(input.items).map((item, index): PublishDraft['items'][number] => {
+    if (('albumId' in item) === ('newAlbum' in item)) invalid('albumId or newAlbum');
+    const position = readPosition(item.position, index + 1);
+    const note = optionalText(item.note, 'note', false);
+    if ('albumId' in item) {
+      const albumId = catalogUuid(item.albumId, 'albumId').toLowerCase();
+      if (albumIds.has(albumId)) invalid('duplicate albumId');
+      albumIds.add(albumId);
+      return { albumId, position, note };
+    }
+    const newAlbum = readNewAlbum(item.newAlbum);
+    const key = newAlbum.title.toLowerCase() + '|' + newAlbum.artistName.toLowerCase();
+    if (newAlbumKeys.has(key)) invalid('duplicate newAlbum');
+    newAlbumKeys.add(key);
+    return { newAlbum, position, note };
+  });
 
   return {
     collectionId: input.collectionId === undefined ? undefined : catalogUuid(input.collectionId, 'collectionId'),

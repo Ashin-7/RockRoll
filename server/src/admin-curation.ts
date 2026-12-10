@@ -1,5 +1,6 @@
 import { CatalogRecordNotFound } from './admin-catalog.js';
-import type { SyncTransactionRunner } from './anontraveler-sync.js';
+import { InvalidCatalogInput } from './admin-catalog-input.js';
+import type { SyncSqlClient, SyncTransactionRunner } from './anontraveler-sync.js';
 import { catalogSearchPattern } from './catalog-search-pattern.js';
 import { albumMediaFields } from './public-albums.js';
 
@@ -24,7 +25,16 @@ export interface PublishDraft {
   title: string;
   description: string;
   replaceItems: boolean;
-  items: { albumId: string; position: number | null; note: string }[];
+  items: ({ position: number | null; note: string } & (
+    { albumId: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
+  ))[];
+}
+
+export interface NewCurationAlbum {
+  title: string;
+  artistName: string;
+  releaseYear: number | null;
+  styles: string[];
 }
 
 interface CurationAlbum {
@@ -49,8 +59,64 @@ interface Collection {
   title: string;
 }
 
+// 多个关键词以空格、逗号、顿号或分号分隔，任一命中即可；最多取前 8 个。
+function searchPatterns(input: string): string[] | null {
+  const terms = [...new Set(input.split(/[\s,，、;；]+/).filter(Boolean))].slice(0, 8);
+  return terms.length ? terms.map(catalogSearchPattern) : null;
+}
+
 const albumFields = 'a.title, coalesce(ar.name, \'Unknown artist\') as "artistName", a.release_year as "releaseYear"';
 const artistJoin = "left join public.artists ar on ar.id = a.artist_id and ar.visibility = 'public'";
+
+async function resolvePublishAlbums(client: SyncSqlClient, userId: string, items: PublishDraft['items']) {
+  if (items.some(item => item.newAlbum)) {
+    // 专辑标题和艺人名没有唯一约束，串行处理策展发布中的查找和新建。
+    await client.query('select pg_advisory_xact_lock(hashtext($1), hashtext($2))', ['rockroll', 'curation publish']);
+  }
+
+  const ids: string[] = [];
+  let createdAlbumCount = 0;
+  for (const item of items) {
+    if (!item.newAlbum) {
+      ids.push(item.albumId);
+      continue;
+    }
+    const { title, artistName, releaseYear, styles } = item.newAlbum;
+    const matching = await client.query<{ id: string }>(`
+      select a.id from public.albums a
+      ${artistJoin}
+      where a.visibility = 'public' and lower(btrim(a.title)) = lower($1)
+      order by (lower(btrim(ar.name)) = lower($2)) desc nulls last, a.id
+      limit 1
+    `, [title, artistName || null]);
+    if (matching.rows[0]) {
+      ids.push(matching.rows[0].id);
+      continue;
+    }
+
+    let artistId: string | null = null;
+    if (artistName) {
+      const artist = await client.query<{ id: string }>(`
+        select id from public.artists
+        where visibility = 'public' and lower(btrim(name)) = lower($1)
+        order by id limit 1 for key share
+      `, [artistName]);
+      artistId = artist.rows[0]?.id ?? (await client.query<{ id: string }>(`
+        insert into public.artists (user_id, visibility, name)
+        values ($1, 'public', $2) returning id
+      `, [userId, artistName])).rows[0].id;
+    }
+    const created = await client.query<{ id: string }>(`
+      insert into public.albums (user_id, visibility, title, artist_id, release_year, styles, album_type, notes, cover_url)
+      values ($1, 'public', $2, $3, $4, $5, 'album', '', '') returning id
+    `, [userId, title, artistId, releaseYear, styles]);
+    ids.push(created.rows[0].id);
+    createdAlbumCount++;
+  }
+
+  if (new Set(ids).size !== ids.length) throw new InvalidCatalogInput('Invalid or missing duplicate albumId');
+  return { ids, createdAlbumCount };
+}
 
 export function adminCurationQueries(runner: SyncTransactionRunner) {
   return {
@@ -80,7 +146,9 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
           with appearances as (
             select i.entity_id, count(*)::int as "appearanceCount",
               (array_agg(left(i.note, 160) order by i.id) filter (where btrim(i.note) <> ''))[1] as snippet,
-              bool_or(i.note ilike $1 escape '!') as review_matches
+              bool_or(exists (
+                select 1 from unnest($1::text[]) as term(pattern) where i.note ilike term.pattern escape '!'
+              )) as review_matches
             from public.archive_items i
             join public.archive_collections c on c.id = i.collection_id and c.visibility = 'public'
             where i.visibility = 'public' and i.entity_type = 'album'
@@ -93,15 +161,20 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
           ${artistJoin}
           left join appearances r on r.entity_id = a.id
           where a.visibility = 'public'
-            and ($1::text is null or a.title ilike $1 escape '!' or ar.name ilike $1 escape '!'
-              or array_to_string(a.styles, E'\\x1f') ilike $1 escape '!' or r.review_matches)
-            and ($2::text is null or array_to_string(a.styles, E'\\x1f') ilike $2 escape '!')
+            and ($1::text[] is null or r.review_matches or exists (
+              select 1 from unnest($1::text[]) as term(pattern)
+              where a.title ilike term.pattern escape '!' or ar.name ilike term.pattern escape '!'
+                or array_to_string(a.styles, E'\\x1f') ilike term.pattern escape '!'
+            ))
+            and ($2::text[] is null or exists (
+              select 1 from unnest($2::text[]) as term(pattern)
+              where array_to_string(a.styles, E'\\x1f') ilike term.pattern escape '!'
+            ))
             and ($3::int is null or a.release_year >= $3)
             and ($4::int is null or a.release_year <= $4)
           order by "appearanceCount" desc, a.release_year asc nulls last, a.id
           limit $5
-        `, [q ? catalogSearchPattern(q) : null, style ? catalogSearchPattern(style) : null,
-          yearFrom ?? null, yearTo ?? null, limit]);
+        `, [searchPatterns(q), searchPatterns(style), yearFrom ?? null, yearTo ?? null, limit]);
         return rows;
       });
     },
@@ -140,6 +213,7 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
     },
     publish(userId: string, { collectionId, title, description, replaceItems, items }: PublishDraft) {
       return runner.withTransaction(async client => {
+        const { ids, createdAlbumCount } = await resolvePublishAlbums(client, userId, items);
         let collection: Collection | undefined;
         if (collectionId) {
           const locked = await client.query<Collection>(`
@@ -169,7 +243,7 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
         const albums = await client.query<{ id: string; title: string }>(`
           select id, title from public.albums where id = any($1::uuid[]) and visibility = 'public'
           order by id for key share
-        `, [items.map(item => item.albumId)]);
+        `, [ids]);
         if (albums.rows.length !== items.length) throw new CatalogRecordNotFound();
 
         const titles = new Map(albums.rows.map(album => [album.id, album.title]));
@@ -180,9 +254,9 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
           from unnest($3::uuid[], $4::text[], $5::int[], $6::text[]) with ordinality
             as entry(album_id, title, position, note, input_order)
           order by entry.input_order
-        `, [collection.id, collection.user_id, items.map(item => item.albumId),
-          items.map(item => titles.get(item.albumId)), items.map(item => item.position), items.map(item => item.note)]);
-        return { collectionId: collection.id, title, itemCount: items.length };
+        `, [collection.id, collection.user_id, ids,
+          ids.map(id => titles.get(id)), items.map(item => item.position), items.map(item => item.note)]);
+        return { collectionId: collection.id, title, itemCount: items.length, createdAlbumCount };
       });
     },
   };

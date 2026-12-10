@@ -42,7 +42,11 @@ Step 0 基线与文档收口（已完成）
 ### Batch 5｜站长策展工作台
 
 - [x] 完成公开榜单维护与 AI 提示词 / JSON 导入，Node 20 后端构建、前端类型检查和 137 项相关测试已通过。
-- [ ] Reviewer 在沙箱外执行完整测试和 Vite 构建，在测试 PostgreSQL 验证发布事务，再用桌面和窄屏浏览器检查浅色/深色主题及发布跳转。
+
+### Batch 6｜AI 自由推荐
+
+- [x] 双模式提示词、库外专辑发布、旧请求兼容及定向回归测试已完成。
+- [ ] Reviewer 合并验收 Batch 5 与 Batch 6。运行完整测试和 Vite 构建，在测试 PostgreSQL 检查同名艺人复用、新建计数和事务回滚，用桌面及窄屏浏览器走一遍两种策展模式。
 
 ## 下一轮最小读取清单
 
@@ -50,5 +54,5 @@ Step 0 基线与文档收口（已完成）
 - `docs/PROJECT_STATUS.md`
 - `docs/NEXT_TASKS.md`
 - `docs/SESSION_HANDOFF.md`
-- Batch 5 复核仅读取 `server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下相关文件。
+- Batch 6 复核仅读取 `.tmp/HANDOFF_TO_CODEX.md`、`server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下策展相关文件。
 - 如涉及样式微调，仅读取对应页面组件与 `.css`

@@ -21,10 +21,12 @@ export interface CurationCandidate extends CurationAlbum {
   appearanceCount: number;
 }
 
-interface DraftItem {
+type AlbumMetadata = { artistName?: string; releaseYear?: number | null; styles?: string[] };
+export type NewCurationAlbum = AlbumMetadata & { title: string };
+
+interface DraftItem extends AlbumMetadata {
   albumId?: string;
   title?: string;
-  artistName?: string;
   position?: number | null;
   note?: string;
 }
@@ -42,10 +44,13 @@ export type ResolvedDraftItem = { index: number; position: number | null; note: 
 
 type CollectionFields = { title: string; description: string };
 type RankedNote = { position?: number | null; note?: string };
+export type CurationPublishItem = RankedNote & (
+  { albumId: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
+);
 type PublishDraft = CollectionFields & {
   collectionId?: string;
   replaceItems?: boolean;
-  items: (RankedNote & { albumId: string })[];
+  items: CurationPublishItem[];
 };
 
 const curationPath = '/api/admin/curation';
@@ -64,7 +69,7 @@ export const resolveCurationDraft = (items: DraftItem[]) =>
   apiPost<{ items: ResolvedDraftItem[] }>(curationPath + '/resolve-draft', { items });
 
 export const publishCurationDraft = (draft: PublishDraft) =>
-  apiPost<{ collectionId: string; title: string; itemCount: number }>(curationPath + '/publish', draft);
+  apiPost<{ collectionId: string; title: string; itemCount: number; createdAlbumCount: number }>(curationPath + '/publish', draft);
 
 export const createCollection = (fields: CollectionFields) =>
   apiPost<{ id: string }>(collectionsPath, { ...fields, source: 'manual', collectionType: 'album_rank' });
@@ -105,6 +110,21 @@ export function buildCurationPrompt({ theme, targetCount, candidates }: {
     JSON.stringify(template),
     '候选专辑：',
     catalog.map(album => JSON.stringify(album)).join('\n'),
+  ].join('\n');
+}
+
+export function buildFreeCurationPrompt({ theme, targetCount }: { theme: string; targetCount: number }): string {
+  const template = { title: '榜单标题', description: '榜单简介', items: [
+    { rank: 1, title: '专辑名', artistName: '艺人名', releaseYear: 1973, styles: [], note: '入选乐评' },
+  ] };
+  return [
+    '请根据以下主题策展，写一份中文唱片榜单。',
+    '榜单主题：' + theme.trim(),
+    '推荐 ' + targetCount + ' 张真实存在、有明确发行信息的专辑。发行信息不确定时请跳过，勿编造。',
+    '保留原版专辑名和艺人名，releaseYear 填写 1900 至 2100 的整数。styles 填写字符串数组，最多 12 项，每项最多 40 字。',
+    '专辑不得重复，按 rank 升序排列，从 1 开始连续编号。每条 note 写一段克制、有音乐质感的短评，说明入选理由。',
+    '最终只返回合法 JSON 对象，不要添加 Markdown、解释或额外字段。严格遵循此结构：',
+    JSON.stringify(template),
   ].join('\n');
 }
 
@@ -192,10 +212,21 @@ export function parseCurationDraftJson(rawText: string): ParsedCurationDraft {
           (typeof position !== 'number' || !Number.isInteger(position) || position < 1 || position > 2_147_483_647)) {
           throw new Error(label + '专辑的排名必须是正整数或 null。');
         }
+        const releaseYear = item.releaseYear;
+        if (releaseYear !== undefined && releaseYear !== null && (typeof releaseYear !== 'number' ||
+          !Number.isInteger(releaseYear) || releaseYear < 1900 || releaseYear > 2100)) {
+          throw new Error(label + '专辑的发行年份必须是 1900 至 2100 的整数或 null。');
+        }
+        const styles = item.styles === undefined ? [] : item.styles;
+        if (!Array.isArray(styles) || !styles.every(style => typeof style === 'string' && !style.includes('\u0000'))) {
+          throw new Error(label + '专辑的曲风必须是字符串数组。');
+        }
         return {
           albumId: readDraftText(item.albumId, label + '专辑 ID'),
           title: readDraftText(item.title, label + '专辑标题'),
           artistName: readDraftText(item.artistName, label + '专辑艺人'),
+          releaseYear,
+          styles,
           position,
           note: readDraftText(item.note, label + '乐评'),
         };

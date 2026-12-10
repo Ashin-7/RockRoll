@@ -117,12 +117,22 @@ describe('admin curation', () => {
     const response = await inject('GET', '/curation/candidates?q=%20A%25_%21%20&style=%20Funk%20&yearFrom=1970&yearTo=1979&limit=8');
     expect(response.json()).toEqual({ data: [candidate] });
     const [sql, values] = client.query.mock.calls[1];
-    expect(values).toEqual(['%A!%!_!!%', '%Funk%', 1970, 1979, 8]);
-    expect(sql).toContain("array_to_string(a.styles, E'\\x1f') ilike $2 escape '!'");
+    expect(values).toEqual([['%A!%!_!!%'], ['%Funk%'], 1970, 1979, 8]);
+    expect(sql).toContain('unnest($2::text[]) as term(pattern)');
+    expect(sql).toContain("array_to_string(a.styles, E'\\x1f') ilike term.pattern escape '!'");
     expect(sql).toContain('left(i.note, 160)');
     expect(sql).toContain("c.visibility = 'public'");
     expect(sql).toContain('order by "appearanceCount" desc, a.release_year asc nulls last, a.id');
     expect(sqlCommands()).toHaveLength(3);
+  });
+
+  it('splits multi-word filters into any-match patterns', async () => {
+    fixture();
+    client.query.mockImplementation(async () => ({ rows: [] }));
+    const response = await inject('GET', '/curation/candidates?q=&style=' + encodeURIComponent('blues 乡村，funk、blues'));
+    expect(response.statusCode).toBe(200);
+    const [, values] = client.query.mock.calls[1];
+    expect(values).toEqual([null, ['%blues%', '%乡村%', '%funk%'], null, null, 50]);
   });
 
   it('resolves IDs first and falls back to a trimmed title with preferred artist in one batch', async () => {
@@ -171,7 +181,7 @@ describe('publish', () => {
     mockPublish();
     const response = await inject('POST', publishPath, { title: ' 新榜单 ', items });
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({ data: { collectionId, title: '新榜单', itemCount: 2 } });
+    expect(response.json()).toEqual({ data: { collectionId, title: '新榜单', itemCount: 2, createdAlbumCount: 0 } });
     const [begin, insert, lock, write, commit] = sqlCommands();
     expect(begin).toBe('begin');
     expect(insert).toContain("'manual', '', 'album_rank'");
@@ -206,6 +216,63 @@ describe('publish', () => {
       expect(response.json().error.code).toBe('INVALID_REQUEST');
     }
     expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{}], [{ albumId: album.id, newAlbum: { title: 'Record' } }], [{ newAlbum: null }],
+    [{ newAlbum: { title: ' ' } }], [{ newAlbum: { title: 'a'.repeat(201) } }],
+    [{ newAlbum: { title: 'Record', artistName: 'a'.repeat(201) } }],
+    ...[1899, 2101, 1970.5, '1970'].map(releaseYear => [{ newAlbum: { title: 'Record', releaseYear } }]),
+    ...[null, [7], ['a'.repeat(41)], Array(13).fill('Jazz')].map(styles => [{ newAlbum: { title: 'Record', styles } }]),
+    [{ newAlbum: { title: ' Record ', artistName: ' Artist ' } }, { newAlbum: { title: 'record', artistName: 'artist' } }],
+  ].map(items => ({ items })))('rejects invalid new albums before opening a transaction (%j)', async ({ items }) => {
+    fixture();
+    const response = await inject('POST', publishPath, { title: '榜单', items });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('INVALID_REQUEST');
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('reuses albums and same-batch artists transactionally (duplicate=%s)', async duplicate => {
+    fixture();
+    const third = { ...album, id: '10000000-0000-4000-8000-000000000003', title: 'Third' };
+    let artistExists = false;
+    client.query.mockImplementation(async (sql, values) => {
+      if (sql.includes('select a.id from public.albums')) return { rows: values[0] === album.title ? [album] : [] };
+      if (sql.includes('select id from public.artists')) return { rows: artistExists ? [{ id: ownerId }] : [] };
+      if (sql.includes('insert into public.artists')) {
+        artistExists = true;
+        return { rows: [{ id: ownerId }] };
+      }
+      if (sql.includes('insert into public.albums')) return { rows: [values[1] === otherAlbum.title ? otherAlbum : third] };
+      if (sql.includes('insert into public.archive_collections')) return { rows: [{ id: collectionId, user_id: adminId }] };
+      if (sql.includes('select id, title from public.albums')) return { rows: [album, otherAlbum, third] };
+      return { rows: [] };
+    });
+    const response = await inject('POST', publishPath, { title: '榜单', items: [
+      { newAlbum: { title: ' Record ', artistName: 'Artist' } },
+      { newAlbum: { title: otherAlbum.title, artistName: 'New Artist', releaseYear: 1900, styles: ['Jazz'] }, note: '新评' },
+      { newAlbum: { title: third.title, artistName: ' new artist ', releaseYear: null } },
+      ...(duplicate ? [{ albumId: album.id }] : []),
+    ] });
+    const callsFor = (statement: string) => client.query.mock.calls.filter(([sql]) => sql.includes(statement));
+    expect(callsFor('select a.id from public.albums')[0][0]).toContain('order by (lower(btrim(ar.name)) = lower($2)) desc');
+    expect(callsFor('insert into public.artists').map(([, params]) => params)).toEqual([[adminId, 'New Artist']]);
+    expect(callsFor('insert into public.albums').map(([, params]) => params)).toEqual([
+      [adminId, otherAlbum.title, ownerId, 1900, ['Jazz']], [adminId, third.title, ownerId, null, []],
+    ]);
+    if (duplicate) {
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe('INVALID_REQUEST');
+      expect(callsFor('insert into public.archive_items')).toHaveLength(0);
+      expect(sqlCommands().at(-1)).toBe('rollback');
+    } else {
+      expect(response.statusCode).toBe(201);
+      expect(response.json().data).toEqual({ collectionId, title: '榜单', itemCount: 3, createdAlbumCount: 2 });
+      expect(callsFor('insert into public.archive_items')[0][1]).toEqual([collectionId, adminId,
+        [album.id, otherAlbum.id, third.id], [album.title, otherAlbum.title, third.title], [1, 2, 3], ['', '新评', '']]);
+      expect(sqlCommands().at(-1)).toBe('commit');
+    }
   });
 
   it.each([{}, { collectionId, replaceItems: true }])('rolls back all changes when an album is missing (%j)', async changes => {

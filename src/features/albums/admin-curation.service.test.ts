@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCurationPrompt, buildReviewPrompt, parseCurationDraftJson } from './admin-curation.service';
+import { buildCurationPrompt, buildFreeCurationPrompt, buildReviewPrompt, parseCurationDraftJson } from './admin-curation.service';
 
 const draft = {
   title: '放克练习指南', description: '适合练习切分节奏的唱片。',
@@ -27,6 +27,15 @@ describe('curation prompts', () => {
     for (const expected of ['Head Hunters', 'Herbie Hancock', '1973', 'Jazz-Funk',
       '当前榜单：放克练习', '另一份榜单乐评', '我的听感：低音很稳']) expect(prompt).toContain(expected);
   });
+
+  it('requests real releases and strict ranked JSON without a catalog', () => {
+    const prompt = buildFreeCurationPrompt({ theme: ' 放克练习 ', targetCount: 7 });
+    for (const expected of ['榜单主题：放克练习', '推荐 7 张', '真实存在、有明确发行信息', '勿编造',
+      '按 rank 升序', '合法 JSON', '"rank":1', '"releaseYear":1973', '"styles":[]', '克制、有音乐质感']) {
+      expect(prompt).toContain(expected);
+    }
+    expect(prompt).not.toMatch(/albumId|候选专辑/);
+  });
 });
 
 describe('parseCurationDraftJson', () => {
@@ -39,7 +48,14 @@ describe('parseCurationDraftJson', () => {
   ])('finds the draft and preserves its note text', raw => {
     expect(parseCurationDraftJson(raw)).toEqual({ title: draft.title, description: draft.description, items: [{
       albumId: 'real-album-id', title: 'Head Hunters', artistName: 'Herbie Hancock', position: 1, note: draft.items[0].note,
+      styles: [],
     }] });
+  });
+
+  it.each([1900, 2100, null])('retains valid years and styles (%s)', releaseYear => {
+    const item = { ...draft.items[0], releaseYear, styles: ['Funk', 'Jazz'] };
+    const parsed = parseCurationDraftJson(JSON.stringify({ ...draft, items: [item] }));
+    expect(parsed.items[0]).toMatchObject({ releaseYear, styles: ['Funk', 'Jazz'] });
   });
 
   it.each([
@@ -49,6 +65,11 @@ describe('parseCurationDraftJson', () => {
     ['{"title":"乐评", "items":[]}', '必须包含 1 至 100 条'],
     ['{"title":"乐评", "items":[{"rank":0}]}', '排名必须是正整数'],
     ['{"title":"乐评", "items":[{"note":123}]}', '乐评必须是有效文本'],
+    ['{"title":"乐评", "items":[{"releaseYear":"1973"}]}', '发行年份必须是 1900 至 2100 的整数'],
+    ['{"title":"乐评", "items":[{"releaseYear":1899}]}', '发行年份必须是 1900 至 2100 的整数'],
+    ['{"title":"乐评", "items":[{"releaseYear":1973.5}]}', '发行年份必须是 1900 至 2100 的整数'],
+    ['{"title":"乐评", "items":[{"styles":null}]}', '曲风必须是字符串数组'],
+    ['{"title":"乐评", "items":[{"styles":["Funk",1]}]}', '曲风必须是字符串数组'],
   ])('reports readable errors for invalid pasted content', (raw, message) => {
     expect(() => parseCurationDraftJson(raw)).toThrow(message);
   });
