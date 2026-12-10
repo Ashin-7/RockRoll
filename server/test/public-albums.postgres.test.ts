@@ -113,9 +113,9 @@ it.skipIf(!url)('searches the public catalog in Chinese and English and aggregat
       ($7,$1,$2,'Private album',1970,'private','{摇滚}','保密专辑',''),
       ($8,$1,null,'100XA Live',null,'public','{}','','')`,
     [id(1), id(2), id(3), id(20), id(21), id(22), id(23), id(24)]);
-    await client.query(`insert into public.archive_collections (id,user_id,title,description,visibility) values
-      ($2,$1,'Alpha','日本摇滚档案','public'),($3,$1,'Zebra Live','', 'public'),
-      ($4,$1,'私有榜单','禁止外泄四','private'),($5,$1,'Quiet','', 'public')`,
+    await client.query(`insert into public.archive_collections (id,user_id,title,description,visibility,source_url) values
+      ($2,$1,'Alpha','日本摇滚档案','public','https://example.invalid/alpha'),($3,$1,'Zebra Live','', 'public',''),
+      ($4,$1,'私有榜单','禁止外泄四','private',''),($5,$1,'Quiet','', 'public','')`,
     [id(1), id(10), id(11), id(12), id(13)]);
     await client.query(`insert into public.archive_items
       (user_id,collection_id,entity_type,entity_id,display_title,position,visibility,note) values
@@ -150,7 +150,10 @@ it.skipIf(!url)('searches the public catalog in Chinese and English and aggregat
       expect(await catalog.searchPublicCatalog(query, 20)).toEqual({ query, albums: [], artists: [], collections: [] });
     }
 
-    expect(await albums.listAlbumCollectionOptions('ALP')).toMatchObject([{ id: id(10), albumCount: 2 }]);
+    expect(await albums.listAlbumCollectionOptions('ALP')).toEqual([{
+      id: id(10), title: 'Alpha', description: '', source: 'manual', sourceUrl: 'https://example.invalid/alpha', albumCount: 2,
+    }]);
+    expect(await albums.findAlbumCollection(id(10), 0, 25, '')).toMatchObject({ description: '日本摇滚档案' });
     expect(await albums.listAlbumCollectionOptions('摇滚')).toEqual([]);
     expect(await albums.findPublicAlbum(id(20))).toMatchObject({
       styles: ['日本朋克'],

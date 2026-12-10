@@ -9,7 +9,7 @@ import { CollectionSync } from './CollectionSync';
 import { QuickPracticeSong } from './QuickPracticeSong';
 import { StylePicker } from './StylePicker';
 import type { AlbumCollectionOption } from './album.types';
-import { getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
+import { clearAlbumCatalogCache, getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
 import './AlbumListPage.css';
 
 const pageSize = 30;
@@ -68,6 +68,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   const id = collectionId ?? data?.[0]?.id ?? '';
   const directory = data?.filter(collection => collection.title.toLowerCase().includes(query.trim().toLowerCase()));
   const refresh = useCallback((id?: string) => {
+    clearAlbumCatalogCache({ refreshHttpCache: true });
     setRevision(value => value + 1);
     if (id) window.location.hash = '#archive/' + encodeURIComponent(id);
   }, []);

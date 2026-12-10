@@ -73,7 +73,8 @@ export function publicAlbumQueries(pool: Pick<Pool, 'query'>) {
     },
     async listAlbumCollectionOptions(query = '') {
       return (await pool.query<Collection & { albumCount: number }>(`
-        select ${collectionFields}, coalesce(counts.album_count, 0) as "albumCount"
+        select c.id, c.title, ''::text as description, c.source, c.source_url as "sourceUrl",
+          coalesce(counts.album_count, 0) as "albumCount"
         from public.album_catalog_collections c
         left join (
           select i.collection_id, count(*)::int as album_count

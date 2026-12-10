@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorPayload } from './api-errors.js';
 import type { DatabaseConnection } from './database.js';
 
@@ -6,6 +6,14 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const defaultLimit = 20;
 const maxLimit = 50;
 const maxOffset = 2_147_483_647;
+
+const publicCache = {
+  async onSend(_request: FastifyRequest, reply: FastifyReply) {
+    if (reply.statusCode === 200) {
+      reply.header('cache-control', 'public, max-age=60, stale-while-revalidate=300');
+    }
+  },
+};
 
 function queryInteger(value: unknown, minimum: number, maximum: number): number | undefined {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
@@ -19,7 +27,7 @@ function queryText(value: unknown): string | undefined {
 }
 
 export function registerPublicCatalogRoutes(app: FastifyInstance, database?: DatabaseConnection): void {
-  app.get<{ Querystring: { q?: unknown; limit?: unknown } }>('/api/search', async (request, reply) => {
+  app.get<{ Querystring: { q?: unknown; limit?: unknown } }>('/api/search', publicCache, async (request, reply) => {
     const query = queryText(request.query.q);
     const limit = request.query.limit === undefined
       ? defaultLimit : queryInteger(request.query.limit, 1, maxLimit);
@@ -33,7 +41,7 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
     return { data: await database.searchPublicCatalog(query, limit) };
   });
 
-  app.get<{ Querystring: { q?: unknown; limit?: unknown; offset?: unknown } }>('/api/artists', async (request, reply) => {
+  app.get<{ Querystring: { q?: unknown; limit?: unknown; offset?: unknown } }>('/api/artists', publicCache, async (request, reply) => {
     const { q, limit: rawLimit, offset: rawOffset } = request.query;
     const query = queryText(q);
     const limit = rawLimit === undefined ? defaultLimit : queryInteger(rawLimit, 1, maxLimit);
@@ -50,7 +58,7 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
     return { data: artists };
   });
 
-  app.get<{ Params: { artistId: string } }>('/api/artists/:artistId', async (request, reply) => {
+  app.get<{ Params: { artistId: string } }>('/api/artists/:artistId', publicCache, async (request, reply) => {
     if (!uuidPattern.test(request.params.artistId)) {
       return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
     }
@@ -72,7 +80,7 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
       }
     });
     albums.get('/', async () => ({ data: await database!.listPublicAlbums() }));
-    albums.get<{ Querystring: { q?: unknown } }>('/collections', async (request, reply) => {
+    albums.get<{ Querystring: { q?: unknown } }>('/collections', publicCache, async (request, reply) => {
       const query = queryText(request.query.q);
       if (query === undefined) {
         return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid collection search parameter'));
@@ -81,7 +89,7 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
         ? await database!.listAlbumCollectionOptions(query) : await database!.listAlbumCollectionOptions();
       return { data: collections };
     });
-    albums.get<{ Params: { id: string } }>('/:id', async (request, reply) => {
+    albums.get<{ Params: { id: string } }>('/:id', publicCache, async (request, reply) => {
       const data = await database!.findPublicAlbum(request.params.id);
       return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Album not found'));
     });
@@ -89,6 +97,7 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
       Params: { id: string };
       Querystring: { pageIndex?: number; pageSize?: number; style?: string };
     }>('/collections/:id', {
+      ...publicCache,
       schema: { querystring: {
         type: 'object',
         dependencies: { pageIndex: ['pageSize'] },
