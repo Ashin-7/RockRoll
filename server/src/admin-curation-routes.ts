@@ -1,0 +1,167 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { catalogUuid, InvalidCatalogInput } from './admin-catalog-input.js';
+import { CatalogRecordNotFound } from './admin-catalog.js';
+import { adminCurationQueries, type CandidateFilters, type DraftItem, type PublishDraft } from './admin-curation.js';
+import { createErrorPayload } from './api-errors.js';
+import type { requireAdmin as RequireAdmin } from './app.js';
+import type { DatabaseConnection } from './database.js';
+
+function invalid(field: string): never {
+  throw new InvalidCatalogInput('Invalid or missing ' + field);
+}
+
+function record(value: unknown, field: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(field);
+  return value as Record<string, unknown>;
+}
+
+function optionalText(value: unknown, field: string, trim = true): string {
+  if (value === undefined) return '';
+  if (typeof value !== 'string' || value.includes('\u0000')) invalid(field);
+  return trim ? value.trim() : value;
+}
+
+function optionalQueryInteger(value: unknown, field: string, min: number, max: number): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) invalid(field);
+  const number = Number(value);
+  if (number < min || number > max) invalid(field);
+  return number;
+}
+
+function readFilters(query: unknown): CandidateFilters {
+  const input = record(query, 'query');
+  const yearFrom = optionalQueryInteger(input.yearFrom, 'yearFrom', 1900, 2100);
+  const yearTo = optionalQueryInteger(input.yearTo, 'yearTo', 1900, 2100);
+  if (yearFrom !== undefined && yearTo !== undefined && yearFrom > yearTo) invalid('year range');
+  return {
+    q: optionalText(input.q, 'q'),
+    style: optionalText(input.style, 'style'),
+    yearFrom,
+    yearTo,
+    limit: optionalQueryInteger(input.limit, 'limit', 1, 80) ?? 50,
+  };
+}
+
+function readItems(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 100) invalid('items');
+  return value.map(item => record(item, 'item'));
+}
+
+function readPosition(value: unknown, fallback: number | null): number | null {
+  if (value === undefined) return fallback;
+  if (value === null) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 2_147_483_647) invalid('position');
+  return value;
+}
+
+function readDraft(body: unknown): DraftItem[] {
+  return readItems(record(body, 'body').items).map(item => ({
+    albumId: optionalText(item.albumId, 'albumId'),
+    title: optionalText(item.title, 'title'),
+    artistName: optionalText(item.artistName, 'artistName'),
+    position: readPosition(item.position, null),
+    note: optionalText(item.note, 'note', false),
+  }));
+}
+
+function matchingAlbumId(id: string): string | null {
+  try {
+    return catalogUuid(id, 'albumId');
+  } catch (error) {
+    if (error instanceof InvalidCatalogInput) return null;
+    throw error;
+  }
+}
+
+function readPublish(body: unknown): PublishDraft {
+  const input = record(body, 'body');
+  const title = optionalText(input.title, 'title');
+  if (!title) invalid('title');
+  if (input.replaceItems !== undefined && typeof input.replaceItems !== 'boolean') invalid('replaceItems');
+  const items = readItems(input.items).map((item, index) => ({
+    albumId: catalogUuid(item.albumId, 'albumId').toLowerCase(),
+    position: readPosition(item.position, index + 1),
+    note: optionalText(item.note, 'note', false),
+  }));
+  if (new Set(items.map(item => item.albumId)).size !== items.length) invalid('duplicate albumId');
+
+  return {
+    collectionId: input.collectionId === undefined ? undefined : catalogUuid(input.collectionId, 'collectionId'),
+    title,
+    description: optionalText(input.description, 'description'),
+    replaceItems: input.replaceItems === true,
+    items,
+  };
+}
+
+function readCollectionId(id: unknown): string {
+  try {
+    return catalogUuid(id, 'collectionId');
+  } catch (error) {
+    if (error instanceof InvalidCatalogInput) throw new CatalogRecordNotFound();
+    throw error;
+  }
+}
+
+type Curation = ReturnType<typeof adminCurationQueries>;
+type CurationRequest = FastifyRequest<{ Params: { id?: string }; Querystring: unknown; Body: unknown }>;
+
+export function registerAdminCurationRoutes(
+  app: FastifyInstance,
+  requireAdmin: typeof RequireAdmin,
+  database?: DatabaseConnection,
+): void {
+  const curation = database && adminCurationQueries(database);
+
+  function register(method: 'GET' | 'POST', path: string, run: (
+    queries: Curation, request: CurationRequest, reply: FastifyReply, userId: string,
+  ) => Promise<unknown>) {
+    app.route<{ Params: { id?: string }; Querystring: unknown; Body: unknown }>({
+      method,
+      url: '/api/admin' + path,
+      preHandler: requireAdmin,
+      async errorHandler(error, request, reply) {
+        if (error.statusCode !== 400 && error.statusCode !== 415) throw error;
+        await requireAdmin(request, reply);
+        if (reply.sent) return;
+        return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid request body'));
+      },
+      async handler(request, reply) {
+        reply.header('cache-control', 'private, no-store');
+        const auth = request.authContext;
+        if (!curation || auth.kind !== 'authenticated') {
+          return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+        }
+        try {
+          return { data: await run(curation, request, reply, auth.userId) };
+        } catch (error) {
+          if (error instanceof InvalidCatalogInput) {
+            return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', error.message));
+          }
+          if (error instanceof CatalogRecordNotFound) {
+            return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Record not found'));
+          }
+          if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+            return reply.code(409).send(createErrorPayload(request.id, 'CONFLICT', 'Record already exists'));
+          }
+          throw error;
+        }
+      },
+    });
+  }
+
+  register('GET', '/collections/:id/items', (queries, request) =>
+    queries.collectionItems(readCollectionId(request.params.id)));
+  register('GET', '/curation/candidates', (queries, request) => queries.candidates(readFilters(request.query)));
+  register('POST', '/curation/resolve-draft', async (queries, request) => {
+    const items = readDraft(request.body);
+    return { items: await queries.resolveDraft(items, items.map(item => matchingAlbumId(item.albumId))) };
+  });
+  register('POST', '/curation/publish', async (queries, request, reply, userId) => {
+    const draft = readPublish(request.body);
+    const result = await queries.publish(userId, draft);
+    reply.code(draft.collectionId ? 200 : 201);
+    return result;
+  });
+}

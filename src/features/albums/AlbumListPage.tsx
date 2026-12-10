@@ -4,6 +4,8 @@ import { Button, Input } from '../../components/ui';
 import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
+import { AdminCollectionEditor } from './AdminCollectionEditor';
+import { AiCurationModal } from './AiCurationModal';
 import { AlbumCards } from './AlbumCards';
 import { CollectionSync } from './CollectionSync';
 import { QuickPracticeSong } from './QuickPracticeSong';
@@ -11,11 +13,15 @@ import { StylePicker } from './StylePicker';
 import type { AlbumCollectionOption } from './album.types';
 import { clearAlbumCatalogCache, getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
 import './AlbumListPage.css';
+import './AdminCuration.css';
 
 const pageSize = 30;
+type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
+type CurationPanel = { mode: 'collection'; collection?: EditableCollection } | { mode: 'ai' };
 
-function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision }: {
+function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
+  onManage: (collection: EditableCollection) => void;
 }) {
   const [filter, setFilter] = useState({ style: '', page: 0 });
   const { style, page } = filter;
@@ -24,6 +30,7 @@ function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, 
   const [lastData, setLastData] = useState(data);
   if (data && data !== lastData) setLastData(data);
   const header = data ?? option ?? lastData;
+  const editable = data === null ? undefined : data ?? lastData;
   const styles = (data ?? lastData)?.availableStyles ?? [];
 
   return <section className="collection-content" aria-label="榜单内容">
@@ -34,6 +41,7 @@ function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, 
         {isAdmin && /^https?:\/\//i.test(header.sourceUrl) && <> · <a href={header.sourceUrl} target="_blank" rel="noreferrer">查看来源 ↗</a></>}
       </p>
       {header.description && <details><summary>榜单简介</summary><p className="review-text">{header.description}</p></details>}
+      {isAdmin && editable && <Button onClick={() => onManage(editable)}>管理此榜单</Button>}
     </header>}
     <div className="collection-toolbar">
       <StylePicker styles={styles} value={style} onChange={genre => setFilter({ style: genre, page: 0 })} />
@@ -63,6 +71,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [reviews, setReviews] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [panel, setPanel] = useState<CurationPanel>();
   const isAdmin = session?.role === 'admin';
   const load = useCallback(() => listAlbumCollectionOptions(), [revision, isAdmin]);
   const { data, loading, error } = useApiData(load);
@@ -73,9 +82,28 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
     setRevision(value => value + 1);
     if (id) window.location.hash = '#archive/' + encodeURIComponent(id);
   }, []);
+  const closePanel = () => setPanel(undefined);
+  function showCollection(id: string) {
+    closePanel();
+    refresh(id);
+  }
+  function afterDelete() {
+    closePanel();
+    window.location.hash = '#archive';
+    refresh();
+  }
 
   return <>
-    {isAdmin && <CollectionSync onSynced={refresh} />}
+    {isAdmin && <>
+      <CollectionSync onSynced={refresh} />
+      <div className="curation-admin-tools" aria-label="榜单管理">
+        <Button onClick={() => setPanel({ mode: 'collection' })}>+ 新建榜单</Button>
+        <Button variant="primary" onClick={() => setPanel({ mode: 'ai' })}>✨ AI 策展组榜</Button>
+      </div>
+      {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
+        onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
+      {panel?.mode === 'ai' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
+    </>}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">
         <Button className="collection-directory__toggle" variant="secondary" aria-expanded={directoryOpen}
@@ -98,7 +126,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
         </div>
       </aside>
       {id ? <CollectionPage key={id} id={id} option={data?.find(collection => collection.id === id)}
-        signedIn={Boolean(session)} isAdmin={isAdmin} reviews={reviews} onViewChange={setReviews} revision={revision} />
+        signedIn={Boolean(session)} isAdmin={isAdmin} reviews={reviews} onViewChange={setReviews} revision={revision}
+        onManage={collection => setPanel({ mode: 'collection', collection })} />
         : <section><h1>榜单</h1>{loading ? <p role="status">正在加载榜单…</p> : <p>{error || '暂无公开榜单。'}</p>}</section>}
     </div>
   </>;

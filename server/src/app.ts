@@ -7,6 +7,7 @@ import Fastify, {
   type FastifyServerOptions,
 } from 'fastify';
 import { registerAdminCatalogRoutes } from './admin-catalog-routes.js';
+import { registerAdminCurationRoutes } from './admin-curation-routes.js';
 import { createErrorPayload } from './api-errors.js';
 import {
   AnontravelerFetchError,
@@ -372,6 +373,7 @@ export function buildServer(
   }));
 
   registerAdminCatalogRoutes(app, requireAdmin, dependencies.database);
+  registerAdminCurationRoutes(app, requireAdmin, dependencies.database);
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',

@@ -39,10 +39,16 @@ Step 0 基线与文档收口（已完成）
   - 桌面浏览器实测浅/深双主题页面截图与完整用户流：505 榜单切换、全库搜索、专辑多榜单乐评、站长登录、加入练琴曲目、记录练琴、上传与预览/播放真实曲谱/音频文件。
   - 如实机视觉有细节打磨项（间距、字体、封面缺图或练琴房排版），按单次小步微调收口，随后开启两周真实 Dogfooding。
 
+### Batch 5｜站长策展工作台
+
+- [x] 完成公开榜单维护与 AI 提示词 / JSON 导入，Node 20 后端构建、前端类型检查和 137 项相关测试已通过。
+- [ ] Reviewer 在沙箱外执行完整测试和 Vite 构建，在测试 PostgreSQL 验证发布事务，再用桌面和窄屏浏览器检查浅色/深色主题及发布跳转。
+
 ## 下一轮最小读取清单
 
 - `AGENTS.md`
 - `docs/PROJECT_STATUS.md`
 - `docs/NEXT_TASKS.md`
 - `docs/SESSION_HANDOFF.md`
+- Batch 5 复核仅读取 `server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下相关文件。
 - 如涉及样式微调，仅读取对应页面组件与 `.css`
