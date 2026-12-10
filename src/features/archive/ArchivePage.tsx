@@ -1,3 +1,4 @@
+import { catalogImportPaused } from '../inbox/catalogImportStatus';
 import { FormEvent, useEffect, useState } from 'react';
 import {
   ActionBar,
@@ -278,6 +279,7 @@ export function ArchivePage({
   }));
 
   async function handleImportAnontravelerCollection() {
+    if (catalogImportPaused) return;
     if (!anontravelerPreview) {
       return;
     }
@@ -642,9 +644,9 @@ export function ArchivePage({
                 <Button
                   type="button"
                   onClick={handleImportAnontravelerCollection}
-                  disabled={isImportingCollection || anontravelerPreview.archiveItems.length === 0}
+                  disabled={catalogImportPaused || isImportingCollection || anontravelerPreview.archiveItems.length === 0}
                 >
-                  {isImportingCollection ? t('archive.urlImportSubmitLoading') : t('archive.urlImportSubmit')}
+                  {catalogImportPaused ? t('albums.importFrozen') : isImportingCollection ? t('archive.urlImportSubmitLoading') : t('archive.urlImportSubmit')}
                 </Button>
               ) : null}
               {isImportingCollection ? <p role="status">{t('archive.urlImportStatus')}</p> : null}

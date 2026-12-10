@@ -43,6 +43,36 @@ const albumCollections: AlbumCollectionSummary[] = [
 const albumCollectionOptions: AlbumCollectionOption[] = albumCollections.map(({ albums: _albums, ...collection }) => collection);
 
 describe('AlbumListPage', () => {
+  it('localizes collection and style filter controls in the Chinese interface', async () => {
+    const user = userEvent.setup();
+    const collectionWithStyles: AlbumCollectionSummary = {
+      ...albumCollections[0],
+      availableStyles: ['Blues rock', 'Folk'],
+    };
+
+    window.localStorage.setItem('rockroll.locale', 'zh-CN');
+    renderWithI18n(
+      <AlbumListPage
+        onLoadAlbumCollectionOptions={vi.fn().mockResolvedValue(albumCollectionOptions)}
+        onLoadAlbumCollection={vi.fn().mockResolvedValue(collectionWithStyles)}
+      />,
+    );
+    window.localStorage.setItem('rockroll.locale', 'en');
+
+    const collectionTrigger = await screen.findByRole('button', { name: '合集分类: Classic rock guide' });
+    expect(collectionTrigger).not.toHaveTextContent('浏览');
+    expect(collectionTrigger.querySelector('.albums-filter-trigger__action')).not.toBeInTheDocument();
+
+    await user.click(collectionTrigger);
+    expect(screen.getByRole('searchbox', { name: '搜索合集' })).toBeInTheDocument();
+    expect(screen.queryByText('1 个合集')).not.toBeInTheDocument();
+    expect(screen.queryByText('选择一项')).not.toBeInTheDocument();
+    expect(document.querySelector('.albums-dropdown-summary')).not.toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: '按曲风筛选: 全部曲风' })).not.toHaveTextContent('筛选');
+  });
+
   it('renders the album hero and total with shared display primitives', () => {
     const { container } = renderWithI18n(<AlbumListPage albums={albums} />);
 
@@ -78,23 +108,30 @@ describe('AlbumListPage', () => {
       />,
     );
 
-    const collectionFilter = await screen.findByRole('searchbox', { name: 'Collection category' });
-    expect(collectionFilter).toHaveValue('Classic rock guide');
+    const collectionTrigger = await screen.findByRole('button', {
+      name: 'Collection category: Classic rock guide',
+    });
+    expect(collectionTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Folk essentials' })).not.toBeInTheDocument();
 
-    await user.click(collectionFilter);
-    expect(collectionFilter).toHaveValue('');
+    await user.click(collectionTrigger);
+    expect(collectionTrigger).toHaveAttribute('aria-expanded', 'true');
+
+    const collectionSearch = screen.getByRole('searchbox', { name: 'Search collection categories' });
+    expect(collectionSearch).toHaveFocus();
+    expect(collectionSearch).toHaveValue('');
 
     expect(screen.getByRole('button', { name: 'Classic rock guide' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Folk essentials' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Classic rock guide' })).toHaveClass('ui-button-unstyled');
+    expect(screen.getByRole('button', { name: 'Classic rock guide' })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.type(collectionFilter, 'folk');
+    await user.type(collectionSearch, 'folk');
 
     expect(screen.queryByRole('button', { name: 'Classic rock guide' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Folk essentials' })).toBeInTheDocument();
 
-    await user.clear(collectionFilter);
+    await user.clear(collectionSearch);
     expect(screen.queryByRole('button', { name: 'Move Folk essentials up' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move Folk essentials down' })).not.toBeInTheDocument();
 
@@ -102,7 +139,10 @@ describe('AlbumListPage', () => {
 
     expect(onLoadAlbumCollection).toHaveBeenLastCalledWith('collection-2', { pageIndex: 0, pageSize: 25 });
     expect(await screen.findByText('Blue')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Collection category' })).toHaveValue('Folk essentials');
+    expect(screen.getByRole('button', { name: 'Collection category: Folk essentials' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     expect(screen.queryByRole('button', { name: 'Classic rock guide' })).not.toBeInTheDocument();
   });
 
@@ -133,16 +173,17 @@ describe('AlbumListPage', () => {
       />,
     );
 
-    const styleFilter = await screen.findByRole('searchbox', { name: 'Filter by style' });
-    expect(styleFilter).toHaveValue('All styles');
+    const styleTrigger = await screen.findByRole('button', { name: 'Filter by style: All styles' });
+    expect(styleTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Psychedelic rock' })).not.toBeInTheDocument();
 
-    await user.click(styleFilter);
-    expect(styleFilter).toHaveValue('');
+    await user.click(styleTrigger);
+    const styleSearch = screen.getByRole('searchbox', { name: 'Search styles' });
+    expect(styleSearch).toHaveFocus();
 
     expect(screen.getByRole('button', { name: 'Psychedelic rock' })).toBeInTheDocument();
 
-    await user.type(styleFilter, 'folk');
+    await user.type(styleSearch, 'folk');
 
     expect(screen.queryByRole('button', { name: 'Blues rock' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Folk' })).toBeInTheDocument();
@@ -151,7 +192,7 @@ describe('AlbumListPage', () => {
 
     expect(onLoadAlbumCollection).toHaveBeenLastCalledWith('collection-1', { pageIndex: 0, pageSize: 25, style: 'Folk' });
     expect(await screen.findByText('Blue')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Filter by style' })).toHaveValue('Folk');
+    expect(screen.getByRole('button', { name: 'Filter by style: Folk' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Psychedelic rock' })).not.toBeInTheDocument();
   });
 
@@ -169,14 +210,21 @@ describe('AlbumListPage', () => {
       />,
     );
 
-    const styleFilter = await screen.findByRole('searchbox', { name: 'Filter by style' });
-    await user.click(styleFilter);
+    const styleTrigger = await screen.findByRole('button', { name: 'Filter by style: All styles' });
+    await user.click(styleTrigger);
+    expect(screen.getByRole('button', { name: 'Psychedelic rock' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('button', { name: 'Psychedelic rock' })).not.toBeInTheDocument();
+    expect(styleTrigger).toHaveFocus();
+
+    await user.click(styleTrigger);
     expect(screen.getByRole('button', { name: 'Psychedelic rock' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('heading', { name: 'Classic rock guide' }));
 
     expect(screen.queryByRole('button', { name: 'Psychedelic rock' })).not.toBeInTheDocument();
-    expect(styleFilter).toHaveValue('All styles');
+    expect(styleTrigger).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('loads collection titles first and then loads the selected collection albums', async () => {
@@ -190,7 +238,7 @@ describe('AlbumListPage', () => {
       />,
     );
 
-    expect(await screen.findByLabelText('Collection category')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Collection category: Classic rock guide' })).toBeInTheDocument();
     expect(onLoadAlbumCollectionOptions).toHaveBeenCalledTimes(1);
     expect(onLoadAlbumCollection).toHaveBeenCalledWith('collection-1', { pageIndex: 0, pageSize: 25 });
     expect(await screen.findByText('Axis: Bold as Love')).toBeInTheDocument();
@@ -283,7 +331,7 @@ describe('AlbumListPage', () => {
     expect(await screen.findByText('Axis: Bold as Love')).toBeInTheDocument();
     expect(screen.getByText('Blue')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('searchbox', { name: 'Filter by style' }));
+    await user.click(screen.getByRole('button', { name: 'Filter by style: All styles' }));
     await user.click(screen.getByRole('button', { name: 'Folk' }));
 
     expect(screen.queryByText('Axis: Bold as Love')).not.toBeInTheDocument();
@@ -415,7 +463,7 @@ describe('AlbumListPage', () => {
     );
 
     expect(await screen.findByText('Album 1')).toBeInTheDocument();
-    await user.click(screen.getByRole('searchbox', { name: 'Filter by style' }));
+    await user.click(screen.getByRole('button', { name: 'Filter by style: All styles' }));
     await user.click(screen.getByRole('button', { name: 'Folk' }));
 
     expect(onLoadAlbumCollection).toHaveBeenLastCalledWith('collection-1', { pageIndex: 0, pageSize: 25, style: 'Folk' });
@@ -511,7 +559,7 @@ describe('AlbumListPage legacy props', () => {
 
     expect(await screen.findByText('Ungrouped albums')).toBeInTheDocument();
     expect(screen.getByText('Axis: Bold as Love')).toBeInTheDocument();
-    await user.click(screen.getByRole('searchbox', { name: 'Filter by style' }));
+    await user.click(screen.getByRole('button', { name: 'Filter by style: All styles' }));
     await user.click(screen.getByRole('button', { name: 'All styles' }));
     expect(screen.getByText('Axis: Bold as Love')).toBeInTheDocument();
   });

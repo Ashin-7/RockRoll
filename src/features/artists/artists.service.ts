@@ -1,209 +1,84 @@
-import { getSupabase } from '../../lib/supabase';
-import { ArtistDetail, ArtistSummary, CreateArtistInput, UpdateArtistInput } from './artist.types';
+import {
+  ArtistDetail,
+  ArtistSummary,
+  CreateArtistInput,
+  UpdateArtistInput,
+} from './artist.types';
 
-interface ArtistRow {
-  id: string;
-  name: string;
-  country: string | null;
-  begin_year: number | null;
-  end_year: number | null;
-  notes: string;
-}
-
-const demoSessionStorageKey = 'rockroll.demoSession';
-const demoArtistsStorageKey = 'rockroll.demoArtists';
-
-function mapArtistRow(artist: ArtistRow): ArtistSummary {
-  return {
-    id: artist.id,
-    name: artist.name,
-    country: artist.country,
-    beginYear: artist.begin_year,
-    endYear: artist.end_year,
-    notes: artist.notes,
+interface ApiErrorResponse {
+  error?: {
+    message?: string;
   };
 }
 
-function isMissingSupabaseEnvError(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith('Missing VITE_SUPABASE_');
+interface ArtistListResponse {
+  data: ArtistSummary[];
 }
 
-function hasDemoSession(): boolean {
-  return Boolean(window.localStorage.getItem(demoSessionStorageKey));
+interface ArtistDetailResponse {
+  data: ArtistDetail;
 }
 
-function readDemoArtists(): ArtistSummary[] {
-  const storedArtists = window.localStorage.getItem(demoArtistsStorageKey);
-  return storedArtists ? (JSON.parse(storedArtists) as ArtistSummary[]) : [];
+const artistsEndpoint = '/api/artists';
+const artistWritesFrozenMessage = '艺人写入接口迁移中，当前为只读。';
+
+async function readApiError(response: Response): Promise<string> {
+  try {
+    const payload = await response.json() as ApiErrorResponse;
+    if (payload.error?.message) {
+      return payload.error.message;
+    }
+  } catch {
+    // 非 JSON 错误仍使用稳定的前端提示，避免暴露代理或服务端内部响应。
+  }
+
+  return 'Unable to load artists';
 }
 
-function writeDemoArtists(artists: ArtistSummary[]) {
-  window.localStorage.setItem(demoArtistsStorageKey, JSON.stringify(artists));
-}
-
-function findDemoArtist(artistId: string): ArtistDetail | null {
-  return readDemoArtists().find((demoArtist) => demoArtist.id === artistId) ?? null;
+async function requestArtistApi(path: string): Promise<Response> {
+  return fetch(path, {
+    headers: { Accept: 'application/json' },
+  });
 }
 
 export async function listArtists(): Promise<ArtistSummary[]> {
-  let supabase: ReturnType<typeof getSupabase>;
-  try {
-    supabase = getSupabase();
-  } catch (caughtError) {
-    if (isMissingSupabaseEnvError(caughtError)) {
-      return readDemoArtists();
-    }
-    throw caughtError;
+  const response = await requestArtistApi(artistsEndpoint);
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
   }
 
-  const { data, error } = await supabase
-    .from('artists')
-    .select('id,name,country,begin_year,end_year,notes')
-    .order('updated_at', { ascending: false });
-
-  if (error) {
-    throw new Error(error.message);
+  const payload = await response.json() as ArtistListResponse;
+  if (!Array.isArray(payload.data)) {
+    throw new Error('Unable to load artists');
   }
 
-  return ((data ?? []) as ArtistRow[]).map(mapArtistRow);
-}
-
-export async function createArtist(input: CreateArtistInput): Promise<void> {
-  let supabase: ReturnType<typeof getSupabase>;
-  try {
-    supabase = getSupabase();
-  } catch (caughtError) {
-    if (isMissingSupabaseEnvError(caughtError)) {
-      if (!hasDemoSession()) {
-        throw new Error('Sign in before adding artists.');
-      }
-      writeDemoArtists([
-        {
-          id: `local-artist-${Date.now()}`,
-          name: input.name,
-          country: input.country,
-          beginYear: input.beginYear,
-          endYear: null,
-          notes: input.notes,
-        },
-        ...readDemoArtists(),
-      ]);
-      return;
-    }
-    throw caughtError;
-  }
-
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-
-  if (sessionError) {
-    throw new Error(sessionError.message);
-  }
-
-  const userId = sessionData.session?.user?.id;
-
-  if (!userId) {
-    throw new Error('Sign in before adding artists.');
-  }
-
-  const { error } = await supabase.from('artists').insert({
-    user_id: userId,
-    name: input.name,
-    country: input.country,
-    begin_year: input.beginYear,
-    notes: input.notes,
-  });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-}
-
-export async function updateArtist(artistId: string, input: UpdateArtistInput): Promise<void> {
-  let supabase: ReturnType<typeof getSupabase>;
-  try {
-    supabase = getSupabase();
-  } catch (caughtError) {
-    if (isMissingSupabaseEnvError(caughtError)) {
-      if (!hasDemoSession()) {
-        throw new Error('Sign in before editing artists.');
-      }
-      writeDemoArtists(
-        readDemoArtists().map((artist) =>
-          artist.id === artistId
-            ? {
-                ...artist,
-                name: input.name,
-                country: input.country,
-                beginYear: input.beginYear,
-                endYear: input.endYear,
-                notes: input.notes,
-              }
-            : artist,
-        ),
-      );
-      return;
-    }
-    throw caughtError;
-  }
-
-  const { error } = await supabase
-    .from('artists')
-    .update({
-      name: input.name,
-      country: input.country,
-      begin_year: input.beginYear,
-      end_year: input.endYear,
-      notes: input.notes,
-    })
-    .eq('id', artistId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-}
-
-export async function deleteArtist(artistId: string): Promise<void> {
-  let supabase: ReturnType<typeof getSupabase>;
-  try {
-    supabase = getSupabase();
-  } catch (caughtError) {
-    if (isMissingSupabaseEnvError(caughtError)) {
-      if (!hasDemoSession()) {
-        throw new Error('Sign in before deleting artists.');
-      }
-      writeDemoArtists(readDemoArtists().filter((artist) => artist.id !== artistId));
-      return;
-    }
-    throw caughtError;
-  }
-
-  const { error } = await supabase.from('artists').delete().eq('id', artistId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  return payload.data;
 }
 
 export async function getArtistById(artistId: string): Promise<ArtistDetail | null> {
-  let supabase: ReturnType<typeof getSupabase>;
-  try {
-    supabase = getSupabase();
-  } catch (caughtError) {
-    if (isMissingSupabaseEnvError(caughtError)) {
-      return findDemoArtist(artistId);
-    }
-    throw caughtError;
+  const response = await requestArtistApi(`${artistsEndpoint}/${encodeURIComponent(artistId)}`);
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
   }
 
-  const { data, error } = await supabase
-    .from('artists')
-    .select('id,name,country,begin_year,end_year,notes')
-    .eq('id', artistId)
-    .maybeSingle();
+  const payload = await response.json() as ArtistDetailResponse;
+  return payload.data;
+}
 
-  if (error) {
-    throw new Error(error.message);
-  }
+export async function createArtist(_input: CreateArtistInput): Promise<void> {
+  throw new Error(artistWritesFrozenMessage);
+}
 
-  return data ? mapArtistRow(data as ArtistRow) : null;
+export async function updateArtist(
+  _artistId: string,
+  _input: UpdateArtistInput,
+): Promise<void> {
+  throw new Error(artistWritesFrozenMessage);
+}
+
+export async function deleteArtist(_artistId: string): Promise<void> {
+  throw new Error(artistWritesFrozenMessage);
 }

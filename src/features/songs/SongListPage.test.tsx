@@ -48,6 +48,15 @@ describe('SongListPage', () => {
     );
   });
 
+  it('uses the shared RockRoll controls for the add-song form', () => {
+    renderWithI18n(<SongListPage songs={realSongs} />);
+
+    expect(screen.getByLabelText('Title')).toHaveClass('ui-input');
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveClass('ui-select');
+    expect(screen.getByRole('combobox', { name: 'Difficulty' })).toHaveClass('ui-select');
+    expect(screen.getByRole('button', { name: 'Add song' })).toHaveClass('ui-button', 'ui-button--primary');
+  });
+
   it('renders empty state when no real songs exist', async () => {
     renderWithI18n(<SongListPage onLoadSongs={vi.fn().mockResolvedValue([])} />);
 
@@ -68,8 +77,10 @@ describe('SongListPage', () => {
     renderWithI18n(<SongListPage onCreateSong={createSong} onLoadSongs={loadSongs} />);
 
     await user.type(await screen.findByLabelText('Title'), 'Little Wing');
-    await user.selectOptions(screen.getByLabelText('Status'), 'learning');
-    await user.selectOptions(screen.getByLabelText('Difficulty'), '4');
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    await user.click(screen.getByRole('option', { name: 'Learning' }));
+    await user.click(screen.getByRole('combobox', { name: 'Difficulty' }));
+    await user.click(screen.getByRole('option', { name: '4' }));
     await user.click(screen.getByRole('button', { name: 'Add song' }));
 
     expect(createSong).toHaveBeenCalledWith({ title: 'Little Wing', status: 'learning', difficulty: 4 });

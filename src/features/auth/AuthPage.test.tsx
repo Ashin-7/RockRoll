@@ -24,6 +24,22 @@ describe('AuthPage', () => {
     expect(heading.closest('.ui-section-heading')).not.toBeNull();
   });
 
+  it('uses the editorial access sheet and shared form controls', async () => {
+    const { container } = renderWithI18n(
+      <AuthPage
+        onGetCurrentSession={vi.fn().mockResolvedValue(null)}
+        onAuthStateChange={() => vi.fn()}
+      />,
+    );
+
+    const email = await screen.findByLabelText('Email');
+
+    expect(container.querySelector('.auth-page__sheet')).not.toBeNull();
+    expect(email).toHaveClass('ui-input');
+    expect(email.closest('.ui-field')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveClass('ui-button--primary');
+  });
+
   it('submits email magic link request', async () => {
     const signIn = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();

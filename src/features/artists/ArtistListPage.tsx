@@ -1,17 +1,20 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Panel, SectionHeading, StatCard } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
-import { ArtistSummary, CreateArtistInput } from './artist.types';
-import { createArtist, listArtists } from './artists.service';
+import { ArtistSummary } from './artist.types';
+import { listArtists } from './artists.service';
 import './ArtistListPage.css';
 
 interface ArtistListPageProps {
   artists?: ArtistSummary[];
-  onCreateArtist?: (input: CreateArtistInput) => Promise<void>;
   onLoadArtists?: () => Promise<ArtistSummary[]>;
 }
 
-function formatArtistActivity(artist: ArtistSummary, unknownLabel: string, stillActiveLabel: string): string {
+function formatArtistActivity(
+  artist: ArtistSummary,
+  unknownLabel: string,
+  stillActiveLabel: string,
+): string {
   if (!artist.beginYear && !artist.endYear) {
     return unknownLabel;
   }
@@ -29,36 +32,17 @@ function formatArtistActivity(artist: ArtistSummary, unknownLabel: string, still
 
 export function ArtistListPage({
   artists,
-  onCreateArtist = createArtist,
   onLoadArtists = listArtists,
 }: ArtistListPageProps) {
   const { t } = useI18n();
   const hasProvidedArtists = Array.isArray(artists);
   const [loadedArtists, setLoadedArtists] = useState<ArtistSummary[]>(artists ?? []);
   const [isLoading, setIsLoading] = useState(!hasProvidedArtists);
-  const [name, setName] = useState('');
-  const [country, setCountry] = useState('');
-  const [beginYear, setBeginYear] = useState('');
-  const [notes, setNotes] = useState('');
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-
-  async function loadRealArtists() {
-    setIsLoading(true);
-    setError('');
-
-    try {
-      setLoadedArtists(await onLoadArtists());
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : t('artists.loadError'));
-    } finally {
-      setIsLoading(false);
-    }
-  }
 
   useEffect(() => {
     if (hasProvidedArtists) {
-      setLoadedArtists(artists);
+      setLoadedArtists(artists ?? []);
       setIsLoading(false);
       return;
     }
@@ -92,35 +76,7 @@ export function ArtistListPage({
     };
   }, [artists, hasProvidedArtists, onLoadArtists, t]);
 
-  async function handleCreateArtist(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setMessage('');
-
-    const nextArtist = {
-      name,
-      country: country || null,
-      beginYear: beginYear ? Number(beginYear) : null,
-      notes,
-    };
-
-    try {
-      await onCreateArtist(nextArtist);
-      setName('');
-      setCountry('');
-      setBeginYear('');
-      setNotes('');
-      setMessage(t('artists.addSuccess'));
-
-      if (!hasProvidedArtists) {
-        await loadRealArtists();
-      }
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : t('artists.loadError'));
-    }
-  }
-
-  const displayArtists = hasProvidedArtists ? artists : loadedArtists;
+  const displayArtists = artists ?? loadedArtists;
 
   return (
     <section className="artists-page">
@@ -139,45 +95,7 @@ export function ArtistListPage({
         />
       </Panel>
 
-      <form className="artists-add-form" onSubmit={handleCreateArtist}>
-        <SectionHeading
-          as="h2"
-          className="artists-add-form__header"
-          eyebrow={t('artists.formMode')}
-          title={t('artists.addTitle')}
-        />
-
-        <div className="artists-add-form__section">
-          <h3>{t('artists.identitySection')}</h3>
-          <div className="artists-add-form__fields">
-            <label htmlFor="artist-name">{t('artists.nameLabel')}</label>
-            <input id="artist-name" onChange={(event) => setName(event.target.value)} required type="text" value={name} />
-
-            <label htmlFor="artist-country">{t('artists.countryLabel')}</label>
-            <input id="artist-country" onChange={(event) => setCountry(event.target.value)} type="text" value={country} />
-
-            <label htmlFor="artist-begin-year">{t('artists.beginYearLabel')}</label>
-            <input
-              id="artist-begin-year"
-              min="0"
-              onChange={(event) => setBeginYear(event.target.value)}
-              type="number"
-              value={beginYear}
-            />
-          </div>
-        </div>
-
-        <div className="artists-add-form__section">
-          <h3>{t('artists.notesSection')}</h3>
-          <div className="artists-add-form__fields artists-add-form__fields--notes">
-            <label htmlFor="artist-notes">{t('artists.notesLabel')}</label>
-            <input id="artist-notes" onChange={(event) => setNotes(event.target.value)} type="text" value={notes} />
-            <button type="submit">{t('artists.addSubmit')}</button>
-          </div>
-        </div>
-      </form>
-
-      {message ? <p className="artists-message" role="status">{message}</p> : null}
+      <p className="artists-message" role="status">{t('artists.writeFrozen')}</p>
       {error ? <p className="artists-error" role="alert">{error}</p> : null}
       {isLoading ? <p className="artists-loading">{t('artists.loading')}</p> : null}
 

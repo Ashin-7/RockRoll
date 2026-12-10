@@ -36,7 +36,9 @@ export interface AlbumCollectionPageInput {
   style?: string;
 }
 
-export type AlbumDetail = AlbumSummary;
+export interface AlbumDetail extends AlbumSummary {
+  artistId: string | null;
+}
 
 export interface CreateAlbumInput {
   title: string;

@@ -1,3 +1,4 @@
+import { catalogImportPaused } from './catalogImportStatus';
 import { getSupabase } from '../../lib/supabase';
 import { normalizeAlbumFields } from './album-metadata';
 import {
@@ -775,6 +776,7 @@ async function listAllCommitReviewItems(): Promise<ImportReviewItemRow[]> {
 }
 
 export async function commitPublicImportReviewPlan(): Promise<CommitImportReviewPlanResult> {
+  if (catalogImportPaused) throw new Error('资料库迁移中，正式导入已暂停。');
   const userId = await getAuthenticatedUserId('You must sign in before committing public imports.');
   const role = await getCurrentUserImportRole();
   if (role !== 'admin') {

@@ -1,5 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../../test/render';
 import { ArtistListPage } from './ArtistListPage';
@@ -23,6 +22,15 @@ describe('ArtistListPage', () => {
     expect(container.querySelector('header.artists-hero.ui-panel--hero')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Artists' })).toBeInTheDocument();
     expect(container.querySelector('article.artists-hero__summary.ui-stat-card--right')).toHaveTextContent('1');
+  });
+
+  it('freezes the add-artist entry and explains the temporary read-only state', () => {
+    renderWithI18n(<ArtistListPage artists={realArtists} />);
+
+    expect(screen.queryByRole('heading', { level: 2, name: 'Add artist' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Artist editing is temporarily unavailable while the write API is being migrated.',
+    );
   });
 
   it('loads and renders artists from the provided loader', async () => {
@@ -51,42 +59,12 @@ describe('ArtistListPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('network failed');
   });
 
-  it('creates an artist and refreshes the list', async () => {
-    const loadArtists = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(realArtists);
-    const createArtist = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
-
-    renderWithI18n(<ArtistListPage onCreateArtist={createArtist} onLoadArtists={loadArtists} />);
-
-    const addArtistHeading = await screen.findByRole('heading', { level: 2, name: 'Add artist' });
-
-    expect(addArtistHeading.closest('.ui-section-heading')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Identity' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Archive notes' })).toBeInTheDocument();
-
-    await user.type(await screen.findByLabelText('Name'), 'Jimi Hendrix');
-    await user.type(screen.getByLabelText('Country'), 'US');
-    await user.type(screen.getByLabelText('Begin year'), '1942');
-    await user.type(screen.getByLabelText('Notes'), 'Electric blues vocabulary.');
-    await user.click(screen.getByRole('button', { name: 'Add artist' }));
-
-    expect(createArtist).toHaveBeenCalledWith({
-      name: 'Jimi Hendrix',
-      country: 'US',
-      beginYear: 1942,
-      notes: 'Electric blues vocabulary.',
-    });
-    await waitFor(() => expect(loadArtists).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('Artist added.')).toBeInTheDocument();
-    expect(screen.getByText('Jimi Hendrix')).toBeInTheDocument();
-  });
-
-  it('renders Chinese add-artist messages', () => {
+  it('renders the Chinese write-freeze message', () => {
     window.localStorage.setItem('rockroll.locale', 'zh-CN');
 
     renderWithI18n(<ArtistListPage artists={[]} />);
 
-    expect(screen.getByRole('heading', { name: '新增艺人' })).toBeInTheDocument();
-    expect(screen.getByLabelText('名称')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '新增艺人' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('艺人写入接口迁移中，新增、编辑和删除功能暂时停用。');
   });
 });

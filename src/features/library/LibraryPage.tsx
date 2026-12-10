@@ -326,7 +326,12 @@ export function LibraryPage({
           {error ? <p role="alert">{error}</p> : null}
           {!isLoading && !error && mediaAssets.length === 0 ? <p>{t('library.empty')}</p> : null}
           {!isLoading && !error && mediaAssets.length > 0 ? (
-            <div className="library-table-wrap">
+            <div
+              aria-label={t('library.assetsTitle')}
+              className="library-table-wrap"
+              role="region"
+              tabIndex={0}
+            >
               <table className="library-asset-table">
                 <thead>
                   <tr>

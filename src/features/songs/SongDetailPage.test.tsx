@@ -85,16 +85,29 @@ describe('SongDetailPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Edit song' }).closest('.ui-section-heading')).toHaveClass(
       'song-detail-edit-form__header',
     );
+    expect(screen.getByRole('form')).toHaveClass('song-detail-edit-form');
+    expect(screen.getAllByRole('group')).toHaveLength(3);
+    expect(screen.getByLabelText('Title')).toHaveClass('ui-input');
+    expect(screen.getByLabelText('Status')).toHaveClass('ui-select');
+    expect(screen.getByLabelText('Difficulty')).toHaveClass('ui-select');
+    expect(screen.getByLabelText('Release year')).toHaveClass('ui-input');
+    expect(screen.getByLabelText('BPM')).toHaveClass('ui-input');
+    expect(screen.getByLabelText('Notes')).toHaveClass('ui-textarea');
+    expect(screen.getByRole('button', { name: 'Save song' })).toHaveClass('ui-button', 'ui-button--primary');
+    expect(screen.getByRole('button', { name: 'Save song' }).closest('.ui-action-bar')).toHaveClass(
+      'song-detail-edit-form__actions',
+    );
     expect(screen.getByLabelText('Title')).toHaveValue('Little Wing');
-    expect(screen.getByLabelText('Status')).toHaveValue('learning');
-    expect(screen.getByLabelText('Difficulty')).toHaveValue(4);
+    expect(screen.getByLabelText('Status')).toHaveTextContent('Learning');
+    expect(screen.getByLabelText('Difficulty')).toHaveTextContent('4');
     expect(screen.getByLabelText('Release year')).toHaveValue(1967);
     expect(screen.getByLabelText('BPM')).toHaveValue(92);
     expect(screen.getByLabelText('Notes')).toHaveValue('Work on phrasing.');
 
-    await user.selectOptions(screen.getByLabelText('Status'), 'polishing');
-    await user.clear(screen.getByLabelText('Difficulty'));
-    await user.type(screen.getByLabelText('Difficulty'), '5');
+    await user.click(screen.getByLabelText('Status'));
+    await user.click(screen.getByRole('option', { name: 'Polishing' }));
+    await user.click(screen.getByLabelText('Difficulty'));
+    await user.click(screen.getByRole('option', { name: '5' }));
     await user.clear(screen.getByLabelText('BPM'));
     await user.type(screen.getByLabelText('BPM'), '96');
     await user.clear(screen.getByLabelText('Notes'));

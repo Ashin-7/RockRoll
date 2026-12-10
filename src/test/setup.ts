@@ -5,16 +5,18 @@ vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'public-anon-key');
 
 // jsdom 未实现 Radix Select 使用的 Pointer Capture 与滚动 API。
-if (!HTMLElement.prototype.hasPointerCapture) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.hasPointerCapture) {
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => undefined;
   HTMLElement.prototype.releasePointerCapture = () => undefined;
 }
 
-if (!HTMLElement.prototype.scrollIntoView) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = vi.fn();
 }
 
 afterEach(() => {
-  window.localStorage.clear();
+  if (typeof window !== 'undefined') {
+    window.localStorage.clear();
+  }
 });

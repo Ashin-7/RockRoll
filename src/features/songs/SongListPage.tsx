@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { MessageKey } from '../../i18n/messages';
 import { CreateSongInput, SongStatus, SongSummary } from './song.types';
 import { createSong, listSongs } from './songs.service';
-import { Panel, SectionHeading, StatCard } from '../../components/ui';
+import { ActionBar, Button, Field, Input, Panel, SectionHeading, Select, StatCard } from '../../components/ui';
 import './SongListPage.css';
 
 interface SongListPageProps {
@@ -130,41 +130,43 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
       <form className="songs-add-form" onSubmit={handleCreateSong}>
         <SectionHeading as="h2" className="songs-add-form__heading" title={t('songs.addTitle')} />
 
-        <div className="songs-add-form__field songs-add-form__field--title">
-          <label htmlFor="song-title">{t('songs.titleLabel')}</label>
-          <input
+        <Field className="songs-add-form__field songs-add-form__field--title" label={t('songs.titleLabel')}>
+          <Input
             id="song-title"
             onChange={(event) => setTitle(event.target.value)}
             required
             type="text"
             value={title}
           />
-        </div>
+        </Field>
 
-        <div className="songs-add-form__field">
-          <label htmlFor="song-status">{t('songs.statusLabel')}</label>
-          <select id="song-status" onChange={(event) => setStatus(event.target.value as SongStatus)} value={status}>
-            {songStatuses.map((songStatus) => (
-              <option key={songStatus} value={songStatus}>
-                {t(songStatusMessageKeys[songStatus])}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Field className="songs-add-form__field" label={t('songs.statusLabel')}>
+          <Select
+            id="song-status"
+            onValueChange={setStatus}
+            options={songStatuses.map((songStatus) => ({
+              label: t(songStatusMessageKeys[songStatus]),
+              value: songStatus,
+            }))}
+            value={status}
+          />
+        </Field>
 
-        <div className="songs-add-form__field">
-          <label htmlFor="song-difficulty">{t('songs.difficultyLabel')}</label>
-          <select id="song-difficulty" onChange={(event) => setDifficulty(event.target.value)} value={difficulty}>
-            <option value="">{t('songs.noDifficulty')}</option>
-            {[1, 2, 3, 4, 5].map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Field className="songs-add-form__field" label={t('songs.difficultyLabel')}>
+          <Select
+            id="song-difficulty"
+            onValueChange={setDifficulty}
+            options={[
+              { label: t('songs.noDifficulty'), value: '' },
+              ...[1, 2, 3, 4, 5].map((value) => ({ label: String(value), value: String(value) })),
+            ]}
+            value={difficulty}
+          />
+        </Field>
 
-        <button type="submit">{t('songs.addSubmit')}</button>
+        <ActionBar className="songs-add-form__actions">
+          <Button type="submit" variant="primary">{t('songs.addSubmit')}</Button>
+        </ActionBar>
       </form>
 
       <div className="songs-feedback">

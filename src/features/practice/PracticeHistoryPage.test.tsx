@@ -84,6 +84,7 @@ describe('PracticeHistoryPage', () => {
     expect(grid).toBeInTheDocument();
     expect(grid?.querySelectorAll('dt')).toHaveLength(5);
     expect(grid?.querySelectorAll('dd')).toHaveLength(5);
+    expect(screen.getByText('No practice yet')).toHaveClass('practice-statistics__value');
   });
 
   it('filters practice history by song and focus area, then sorts by oldest first', async () => {

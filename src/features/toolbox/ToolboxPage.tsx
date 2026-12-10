@@ -1,5 +1,5 @@
 import { ChangeEvent, useState } from 'react';
-import { Field, Panel, SectionHeading } from '../../components/ui';
+import { ActionBar, Button, Field, Input, Panel, SectionHeading } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
 import { createMusicXml as createMusicXmlDefault, getMusicXmlFileName as getMusicXmlFileNameDefault } from './musicxml.service';
 import { readPdfSnapshot as readPdfSnapshotDefault } from './pdf.service';
@@ -98,16 +98,16 @@ export function ToolboxPage({
         <Panel as="section" className="toolbox-input-panel" variant="card">
           <span className="toolbox-panel-label">PDF / TAB</span>
           <Field label={t('toolbox.inputLabel')} hint={t('toolbox.inputHint')}>
-            <input accept="application/pdf,.pdf" id="toolbox-pdf-file" type="file" onChange={handleFileChange} />
+            <Input accept="application/pdf,.pdf" id="toolbox-pdf-file" type="file" onChange={handleFileChange} />
           </Field>
-          <div className="toolbox-actions">
-            <button disabled={!file || isAnalyzing} onClick={handleAnalyze} type="button">
+          <ActionBar className="toolbox-actions">
+            <Button disabled={!file || isAnalyzing} onClick={handleAnalyze} variant="primary">
               {isAnalyzing ? t('toolbox.analyzing') : t('toolbox.analyze')}
-            </button>
-            <button disabled={!analysis || isAnalyzing} onClick={handleDownload} type="button">
+            </Button>
+            <Button disabled={!analysis || isAnalyzing} onClick={handleDownload} variant="secondary">
               {t('toolbox.download')}
-            </button>
-          </div>
+            </Button>
+          </ActionBar>
           {error ? <p className="toolbox-error" role="alert">{error}</p> : null}
           <div className="toolbox-staff" aria-hidden="true">
             <span />

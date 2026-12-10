@@ -72,6 +72,7 @@ describe('LibraryPage', () => {
     expect(screen.getByRole('columnheader', { name: 'Storage' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Linked entity' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Notes' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Media assets' })).toHaveAttribute('tabindex', '0');
     const assetRow = screen.getByText('solo-take.mp4').closest('tr');
     expect(assetRow).not.toBeNull();
     expect(within(assetRow as HTMLElement).getByText('video')).toBeInTheDocument();

@@ -86,6 +86,79 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('keeps the library navigation active in the editorial album detail route', () => {
+    const { container } = renderWithI18n(
+      <AppShell currentHash="#album/album-1">
+        <h2>Album detail</h2>
+      </AppShell>,
+    );
+
+    expect(container.querySelector('.app-shell')).toHaveClass('app-shell--editorial');
+    expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps the songs navigation active in the editorial song detail route', () => {
+    const { container } = renderWithI18n(
+      <AppShell currentHash="#song/song-1">
+        <h2>Song detail</h2>
+      </AppShell>,
+    );
+
+    expect(container.querySelector('.app-shell')).toHaveClass('app-shell--editorial');
+    expect(screen.getByRole('link', { name: 'Songs' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('uses the editorial shell for the artist detail route', () => {
+    const { container } = renderWithI18n(
+      <AppShell currentHash="#artist/artist-1">
+        <h2>Artist detail</h2>
+      </AppShell>,
+    );
+
+    expect(container.querySelector('.app-shell')).toHaveClass('app-shell--editorial');
+  });
+
+  it('uses the editorial shell for the auth route', () => {
+    const { container } = renderWithI18n(
+      <AppShell currentHash="#auth">
+        <h2>Auth page</h2>
+      </AppShell>,
+    );
+
+    expect(container.querySelector('.app-shell')).toHaveClass('app-shell--editorial');
+  });
+
+  it('uses the editorial shell for the toolbox route', () => {
+    const { container } = renderWithI18n(
+      <AppShell currentHash="#toolbox">
+        <h2>PDF Tab Workbench</h2>
+      </AppShell>,
+    );
+
+    expect(container.querySelector('.app-shell')).toHaveClass('app-shell--editorial');
+    expect(screen.getByRole('link', { name: 'Toolbox' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps the active navigation item visible on narrow screens', () => {
+    const scrollIntoView = vi.fn();
+    const originalMatchMedia = window.matchMedia;
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    renderWithI18n(
+      <AppShell currentHash="#toolbox">
+        <h2>PDF Tab Workbench</h2>
+      </AppShell>,
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+    window.matchMedia = originalMatchMedia;
+    HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
   it('only marks backstage active on the backstage route', () => {
     renderWithI18n(
       <AppShell currentHash="#backstage">

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { SectionHeading } from '../../components/ui';
+import { ActionBar, Button, Field, Input, SectionHeading } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
+import './AuthPage.css';
 import {
   AuthStateChangeCallback,
   AuthSession,
@@ -250,79 +251,93 @@ export function AuthPage({
 
   return (
     <section className="auth-page">
-      <section>
+      <section className="auth-page__sheet">
+        <header className="auth-page__masthead">
         <SectionHeading
           as="h1"
+          className="auth-page__heading"
           eyebrow={t('auth.eyebrow')}
           title={t('auth.title')}
         />
+          <span aria-hidden="true" className="auth-page__register-mark" />
+        </header>
 
-        {isLoadingSession ? <p role="status">{t('auth.loading')}</p> : null}
-        {!isLoadingSession && isSendingMagicLink ? <p role="status">Sending magic link...</p> : null}
-        {!isLoadingSession && message ? <p role="status">{message}</p> : null}
-        {!isLoadingSession && error ? <p role="alert">{error}</p> : null}
+        <div className="auth-page__content">
+          <div aria-live="polite" className="auth-page__notices">
+            {isLoadingSession ? <p className="auth-page__notice" role="status">{t('auth.loading')}</p> : null}
+            {!isLoadingSession && isSendingMagicLink ? <p className="auth-page__notice" role="status">Sending magic link...</p> : null}
+            {!isLoadingSession && message ? <p className="auth-page__notice" role="status">{message}</p> : null}
+            {!isLoadingSession && error ? <p className="auth-page__notice auth-page__notice--error" role="alert">{error}</p> : null}
+          </div>
 
-        {!isLoadingSession && session && isPasswordRecovery ? (
-          <form onSubmit={handleUpdatePassword}>
+          {!isLoadingSession && session && isPasswordRecovery ? (
+          <form className="auth-page__form" onSubmit={handleUpdatePassword}>
             <h2>Set a new password</h2>
-            <label htmlFor="new-password">New password</label>
-            <input
-              id="new-password"
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              disabled={isUpdatingPassword}
-              minLength={6}
-              required
-            />
-            <label htmlFor="confirm-new-password">Confirm new password</label>
-            <input
-              id="confirm-new-password"
-              type="password"
-              value={confirmNewPassword}
-              onChange={(event) => setConfirmNewPassword(event.target.value)}
-              disabled={isUpdatingPassword}
-              minLength={6}
-              required
-            />
-            <button type="submit" disabled={isUpdatingPassword}>
-              {isUpdatingPassword ? 'Updating password...' : 'Update password'}
-            </button>
+            <Field label="New password">
+              <Input
+                id="new-password"
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                disabled={isUpdatingPassword}
+                minLength={6}
+                required
+              />
+            </Field>
+            <Field label="Confirm new password">
+              <Input
+                id="confirm-new-password"
+                type="password"
+                value={confirmNewPassword}
+                onChange={(event) => setConfirmNewPassword(event.target.value)}
+                disabled={isUpdatingPassword}
+                minLength={6}
+                required
+              />
+            </Field>
+            <ActionBar className="auth-page__actions">
+              <Button type="submit" disabled={isUpdatingPassword} variant="primary">
+                {isUpdatingPassword ? 'Updating password...' : 'Update password'}
+              </Button>
+            </ActionBar>
           </form>
         ) : null}
 
         {!isLoadingSession && session && !isPasswordRecovery ? (
-          <div>
-            <p>{t('auth.signedIn')}</p>
-            {session.isDemo ? <p role="status">Demo Mode：当前不是 Supabase 真实登录</p> : null}
-            <p>
+          <section className="auth-page__account-state">
+            <p className="auth-page__account-label">{t('auth.signedIn')}</p>
+            {session.isDemo ? <p className="auth-page__notice" role="status">Demo Mode：当前不是 Supabase 真实登录</p> : null}
+            <p className="auth-page__account-email">
               {t('auth.signedInAs')}: {session.user.email ?? ''}
             </p>
-            {!session.isDemo ? (
-              <button type="button" onClick={handleRunSmokeTest} disabled={isRunningSmokeTest}>
-                {isRunningSmokeTest ? 'Running Supabase CRUD smoke test...' : 'Run Supabase CRUD smoke test'}
-              </button>
-            ) : null}
             {smokeTestResult ? (
-              <div role="status">
+              <div className="auth-page__smoke-result" role="status">
                 <p>Smoke test user: {smokeTestResult.userId}</p>
                 <p>Inserted row: {smokeTestResult.insertedId}</p>
                 <p>Updated focus: {smokeTestResult.updatedFocusArea}</p>
                 <p>Deleted: {smokeTestResult.deleted ? 'yes' : 'no'}</p>
               </div>
             ) : null}
-            <button type="button" onClick={handleSignOut}>
-              {t('auth.signOut')}
-            </button>
-          </div>
+            <ActionBar className="auth-page__actions">
+              {!session.isDemo ? (
+                <Button type="button" onClick={handleRunSmokeTest} disabled={isRunningSmokeTest}>
+                  {isRunningSmokeTest ? 'Running Supabase CRUD smoke test...' : 'Run Supabase CRUD smoke test'}
+                </Button>
+              ) : null}
+              <Button type="button" onClick={handleSignOut} variant="primary">
+                {t('auth.signOut')}
+              </Button>
+            </ActionBar>
+          </section>
         ) : null}
 
         {!isLoadingSession && !session ? (
-          <form onSubmit={handleSubmit}>
+          <form className="auth-page__form" onSubmit={handleSubmit}>
             {authMode !== 'forgotPassword' ? (
-              <div aria-label="Authentication mode">
-                <button
+              <div aria-label="Authentication mode" className="auth-page__mode">
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-pressed={authMode === 'signIn'}
                   onClick={() => {
                     setAuthMode('signIn');
@@ -333,9 +348,10 @@ export function AuthPage({
                   }}
                 >
                   Use existing account
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-pressed={authMode === 'signUp'}
                   onClick={() => {
                     setAuthMode('signUp');
@@ -346,27 +362,29 @@ export function AuthPage({
                   }}
                 >
                   Register new account
-                </button>
+                </Button>
               </div>
             ) : (
               <h2>Reset password</h2>
             )}
-            <label htmlFor="email">{t('auth.email')}</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              disabled={isSendingMagicLink || isSendingPasswordReset || isSubmittingPassword}
-              required
-            />
+            <Field label={t('auth.email')}>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={isSendingMagicLink || isSendingPasswordReset || isSubmittingPassword}
+                required
+              />
+            </Field>
             {authMode === 'forgotPassword' ? (
-              <>
-                <button type="submit" disabled={isSendingPasswordReset}>
+              <ActionBar className="auth-page__actions">
+                <Button type="submit" disabled={isSendingPasswordReset} variant="primary">
                   {isSendingPasswordReset ? 'Sending password reset link...' : 'Send password reset link'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     setAuthMode('signIn');
                     setError('');
@@ -374,69 +392,74 @@ export function AuthPage({
                   }}
                 >
                   Back to sign in
-                </button>
-              </>
+                </Button>
+              </ActionBar>
             ) : !showMagicLink ? (
               <>
-                <label htmlFor="password">Password</label>
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  disabled={isSubmittingPassword}
-                  minLength={6}
-                  required
-                />
-                <button type="submit" disabled={isSubmittingPassword}>
-                  {isSubmittingPassword
-                    ? authMode === 'signIn'
-                      ? 'Signing in...'
-                      : 'Creating account...'
-                    : authMode === 'signIn'
-                      ? 'Sign in'
-                      : 'Create account'}
-                </button>
-                {pendingConfirmationEmail ? (
-                  <button type="button" onClick={handleResendConfirmation} disabled={isResendingConfirmation}>
-                    {isResendingConfirmation ? 'Resending confirmation email...' : 'Resend confirmation email'}
-                  </button>
-                ) : null}
-                <button type="button" onClick={() => setShowMagicLink(true)}>
-                  Send a magic link instead
-                </button>
-                {authMode === 'signIn' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMode('forgotPassword');
-                      setShowMagicLink(false);
-                      setError('');
-                      setMessage('');
-                      setPendingConfirmationEmail('');
-                    }}
-                  >
-                    Forgot password?
-                  </button>
-                ) : null}
+                <Field label="Password">
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    disabled={isSubmittingPassword}
+                    minLength={6}
+                    required
+                  />
+                </Field>
+                <ActionBar className="auth-page__actions">
+                  <Button type="submit" disabled={isSubmittingPassword} variant="primary">
+                    {isSubmittingPassword
+                      ? authMode === 'signIn'
+                        ? 'Signing in...'
+                        : 'Creating account...'
+                      : authMode === 'signIn'
+                        ? 'Sign in'
+                        : 'Create account'}
+                  </Button>
+                  {pendingConfirmationEmail ? (
+                    <Button type="button" onClick={handleResendConfirmation} disabled={isResendingConfirmation}>
+                      {isResendingConfirmation ? 'Resending confirmation email...' : 'Resend confirmation email'}
+                    </Button>
+                  ) : null}
+                  <Button type="button" onClick={() => setShowMagicLink(true)}>
+                    Send a magic link instead
+                  </Button>
+                  {authMode === 'signIn' ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setAuthMode('forgotPassword');
+                        setShowMagicLink(false);
+                        setError('');
+                        setMessage('');
+                        setPendingConfirmationEmail('');
+                      }}
+                    >
+                      Forgot password?
+                    </Button>
+                  ) : null}
+                </ActionBar>
               </>
             ) : (
-              <>
-                <button type="submit" disabled={isSendingMagicLink}>
+              <ActionBar className="auth-page__actions">
+                <Button type="submit" disabled={isSendingMagicLink} variant="primary">
                   {isSendingMagicLink ? 'Sending magic link...' : t('auth.sendMagicLink')}
-                </button>
-                <button type="button" onClick={() => setShowMagicLink(false)}>
+                </Button>
+                <Button type="button" onClick={() => setShowMagicLink(false)} variant="ghost">
                   Use password instead
-                </button>
-              </>
+                </Button>
+              </ActionBar>
             )}
             {testLoginEmail ? (
-              <button type="button" onClick={() => setEmail(testLoginEmail)}>
+              <Button className="auth-page__test-email" type="button" onClick={() => setEmail(testLoginEmail)} variant="ghost">
                 {t('auth.useTestEmail')}
-              </button>
+              </Button>
             ) : null}
           </form>
         ) : null}
+        </div>
       </section>
     </section>
   );

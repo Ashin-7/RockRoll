@@ -106,12 +106,18 @@ describe('ToolboxPage', () => {
   it('renders the browser-local PDF tab workflow shell', () => {
     const { container } = renderWithI18n(<ToolboxPage />);
     const outputHeading = screen.getByRole('heading', { level: 2, name: 'MusicXML for Guitar Pro' });
+    const fileInput = screen.getByLabelText(/Guitar tab PDF/);
+    const actions = screen.getByRole('button', { name: 'Analyze locally' }).parentElement;
 
     expect(screen.getByRole('heading', { name: 'PDF Tab Workbench' })).toBeInTheDocument();
     expect(container.querySelectorAll('.toolbox-workbench > .ui-panel--card')).toHaveLength(2);
     expect(outputHeading.closest('.ui-section-heading')).toBeInTheDocument();
     expect(screen.getByText('Your score stays in this browser. Nothing is uploaded.')).toBeInTheDocument();
-    expect(screen.getByLabelText(/Guitar tab PDF/)).toHaveAttribute('accept', 'application/pdf,.pdf');
+    expect(fileInput).toHaveAttribute('accept', 'application/pdf,.pdf');
+    expect(fileInput).toHaveClass('ui-input');
+    expect(actions).toHaveClass('ui-action-bar', 'toolbox-actions');
+    expect(screen.getByRole('button', { name: 'Analyze locally' })).toHaveClass('ui-button', 'ui-button--primary');
+    expect(screen.getByRole('button', { name: 'Download MusicXML' })).toHaveClass('ui-button', 'ui-button--secondary');
     expect(screen.getByText('MusicXML for Guitar Pro')).toBeInTheDocument();
   });
 

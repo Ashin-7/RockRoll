@@ -1,5 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Panel, SectionHeading } from '../../components/ui';
+import {
+  ActionBar,
+  Button,
+  Field,
+  FormSection,
+  Input,
+  Panel,
+  SectionHeading,
+  Select,
+  Textarea,
+} from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
 import { MessageKey } from '../../i18n/messages';
 import { deleteSong, getSongById, updateSong } from './songs.service';
@@ -162,17 +172,22 @@ export function SongDetailPage({
             </div>
             <div className="song-detail-hero__actions">
               <span>{t(songStatusMessageKeys[song.status])}</span>
-              <button aria-label={t('songDetail.editSong')} onClick={() => startEditing(song)} type="button">
+              <Button aria-label={t('songDetail.editSong')} onClick={() => startEditing(song)} variant="ghost">
                 {t('songDetail.edit')}
-              </button>
-              <button aria-label={t('songDetail.deleteSong')} disabled={isDeleting} onClick={handleDeleteSong} type="button">
+              </Button>
+              <Button
+                aria-label={t('songDetail.deleteSong')}
+                disabled={isDeleting}
+                onClick={handleDeleteSong}
+                variant="secondary"
+              >
                 {t('songDetail.delete')}
-              </button>
+              </Button>
             </div>
           </Panel>
 
           {isEditing ? (
-            <form className="song-detail-edit-form" onSubmit={handleUpdateSong}>
+            <form aria-label={t('songDetail.editSong')} className="song-detail-edit-form" onSubmit={handleUpdateSong}>
               <SectionHeading
                 as="h2"
                 className="song-detail-edit-form__header"
@@ -180,69 +195,66 @@ export function SongDetailPage({
                 title={t('songDetail.editSong')}
               />
 
-              <section className="song-detail-edit-form__section">
-                <h3>{t('songDetail.identitySection')}</h3>
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-title">{t('songs.titleLabel')}</label>
-                  <input id="song-detail-title" onChange={(event) => setTitle(event.target.value)} required value={title} />
-                </div>
-              </section>
+              <FormSection className="song-detail-edit-form__section" title={t('songDetail.identitySection')}>
+                <Field className="song-detail-edit-form__field" label={t('songs.titleLabel')}>
+                  <Input id="song-detail-title" onChange={(event) => setTitle(event.target.value)} required value={title} />
+                </Field>
+              </FormSection>
 
-              <section className="song-detail-edit-form__section song-detail-edit-form__section--grid">
-                <h3>{t('songDetail.practiceProfileSection')}</h3>
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-status">{t('songs.statusLabel')}</label>
-                  <select id="song-detail-status" onChange={(event) => setStatus(event.target.value as SongStatus)} value={status}>
-                    {songStatuses.map((songStatus) => (
-                      <option key={songStatus} value={songStatus}>
-                        {t(songStatusMessageKeys[songStatus])}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <FormSection
+                className="song-detail-edit-form__section song-detail-edit-form__section--grid"
+                title={t('songDetail.practiceProfileSection')}
+              >
+                <Field className="song-detail-edit-form__field" label={t('songs.statusLabel')}>
+                  <Select
+                    id="song-detail-status"
+                    onValueChange={setStatus}
+                    options={songStatuses.map((songStatus) => ({
+                      label: t(songStatusMessageKeys[songStatus]),
+                      value: songStatus,
+                    }))}
+                    value={status}
+                  />
+                </Field>
 
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-difficulty">{t('songs.difficultyLabel')}</label>
-                  <input
+                <Field className="song-detail-edit-form__field" label={t('songs.difficultyLabel')}>
+                  <Select
                     id="song-detail-difficulty"
-                    max="5"
-                    min="1"
-                    onChange={(event) => setDifficulty(event.target.value)}
-                    type="number"
+                    onValueChange={setDifficulty}
+                    options={[
+                      { label: t('songs.noDifficulty'), value: '' },
+                      ...[1, 2, 3, 4, 5].map((value) => ({ label: String(value), value: String(value) })),
+                    ]}
                     value={difficulty}
                   />
-                </div>
+                </Field>
 
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-release-year">{t('songDetail.releaseYear')}</label>
-                  <input
+                <Field className="song-detail-edit-form__field" label={t('songDetail.releaseYear')}>
+                  <Input
                     id="song-detail-release-year"
                     onChange={(event) => setReleaseYear(event.target.value)}
                     type="number"
                     value={releaseYear}
                   />
-                </div>
+                </Field>
 
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-bpm">{t('practice.bpm')}</label>
-                  <input id="song-detail-bpm" min="1" onChange={(event) => setBpm(event.target.value)} type="number" value={bpm} />
-                </div>
-              </section>
+                <Field className="song-detail-edit-form__field" label={t('practice.bpm')}>
+                  <Input id="song-detail-bpm" min="1" onChange={(event) => setBpm(event.target.value)} type="number" value={bpm} />
+                </Field>
+              </FormSection>
 
-              <section className="song-detail-edit-form__section">
-                <h3>{t('songDetail.notes')}</h3>
-                <div className="song-detail-edit-form__field">
-                  <label htmlFor="song-detail-notes">{t('songDetail.notes')}</label>
-                  <textarea id="song-detail-notes" onChange={(event) => setNotes(event.target.value)} value={notes} />
-                </div>
-              </section>
+              <FormSection className="song-detail-edit-form__section" title={t('songDetail.notes')}>
+                <Field className="song-detail-edit-form__field" label={t('songDetail.notes')}>
+                  <Textarea id="song-detail-notes" onChange={(event) => setNotes(event.target.value)} value={notes} />
+                </Field>
+              </FormSection>
 
-              <div className="song-detail-edit-form__actions">
+              <ActionBar className="song-detail-edit-form__actions">
                 <span>{isSaving ? t('songDetail.saving') : t('songDetail.unsavedHint')}</span>
-                <button disabled={isSaving} type="submit">
+                <Button disabled={isSaving} type="submit" variant="primary">
                   {t('songDetail.saveSong')}
-                </button>
-              </div>
+                </Button>
+              </ActionBar>
             </form>
           ) : null}
 

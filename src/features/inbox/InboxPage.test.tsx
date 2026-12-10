@@ -4,16 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../../test/render';
 import { InboxPage } from './InboxPage';
 import { AnontravelerPreview } from './anontraveler.types';
-import { CommitImportReviewPlanResult } from './inbox.types';
-
-function createDeferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-
-  return { promise, resolve };
-}
 
 const anontravelerPreview: AnontravelerPreview = {
   versionId: 'version-1',
@@ -115,7 +105,7 @@ describe('InboxPage', () => {
     expect(screen.queryByRole('button', { name: /draft/i })).not.toBeInTheDocument();
   });
 
-  it('imports the preview with one button by saving candidates, creating a plan, and committing', async () => {
+  it('pauses the full import before saving any data', async () => {
     const user = userEvent.setup();
     const onPreviewAnontraveler = vi.fn().mockResolvedValue(anontravelerPreview);
     const onSaveCandidatesDraft = vi.fn().mockResolvedValue({ importJobId: 'job-1', savedCount: 5 });
@@ -153,67 +143,10 @@ describe('InboxPage', () => {
       'https://www.anontraveler.com/rank/version/version-1',
     );
     await user.click(screen.getByRole('button', { name: 'Preview Anontraveler' }));
-    await user.click(await screen.findByRole('button', { name: 'Import full preview' }));
-
-    expect(onSaveCandidatesDraft).toHaveBeenCalledWith({
-      sourceName: 'anontraveler',
-      query: 'https://www.anontraveler.com/rank/version/version-1',
-      candidates: expect.arrayContaining([
-        expect.objectContaining({ id: 'anontraveler:artist:artist-1', entityType: 'artist' }),
-        expect.objectContaining({ id: 'anontraveler:album:album-1', entityType: 'album' }),
-      ]),
-    });
-    expect(onCreateReviewPlan).toHaveBeenCalledWith({
-      importJobId: 'job-1',
-      sourceName: 'anontraveler',
-      sourceUrl: 'https://www.anontraveler.com/rank/version/version-1',
-      candidates: expect.any(Array),
-      archiveCollection: {
-        externalId: 'version-1',
-        title: 'Classic rock guide',
-        description: 'Albums to explore.',
-        collectionType: 'album_rank',
-      },
-      archiveItems: anontravelerPreview.archiveItems,
-    });
-    expect(onCommitPublicImportReviewPlan).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Public import committed: created 4, matched 1, skipped 0.')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Import summary: preview 4 archive items, saved 5 candidates, planned 6 review items, committed 5 rows. Planned breakdown: artists 1, albums 1, archive collections 1, archive items 3, songs 0, media assets 0.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Classic rock guide')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Anontraveler rank version URL')).toHaveValue('');
-  });
-
-  it('shows a loading status while the full import is running', async () => {
-    const user = userEvent.setup();
-    const deferredCommit = createDeferred<CommitImportReviewPlanResult>();
-
-    renderWithI18n(
-      <InboxPage
-        candidates={[]}
-        onLoadImportRole={vi.fn().mockResolvedValue('admin')}
-        onPreviewAnontraveler={vi.fn().mockResolvedValue(anontravelerPreview)}
-        onSaveCandidatesDraft={vi.fn().mockResolvedValue({ importJobId: 'job-1', savedCount: 5 })}
-        onCreateReviewPlan={vi.fn().mockResolvedValue({ plannedCount: 6, items: [] })}
-        onCommitPublicImportReviewPlan={vi.fn(() => deferredCommit.promise)}
-      />,
-    );
-
-    await user.type(
-      screen.getByLabelText('Anontraveler rank version URL'),
-      'https://www.anontraveler.com/rank/version/version-1',
-    );
-    await user.click(screen.getByRole('button', { name: 'Preview Anontraveler' }));
-    await user.click(await screen.findByRole('button', { name: 'Import full preview' }));
-
-    expect(screen.getByRole('status')).toHaveTextContent('Importing full preview. Keep this page open.');
-    expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled();
-
-    deferredCommit.resolve({ createdCount: 1, matchedCount: 0, skippedCount: 0 });
-    expect(await screen.findByText('Public import committed: created 1, matched 0, skipped 0.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Catalog imports are paused during migration.' })).toBeDisabled();
+    expect(onSaveCandidatesDraft).not.toHaveBeenCalled();
+    expect(onCreateReviewPlan).not.toHaveBeenCalled();
+    expect(onCommitPublicImportReviewPlan).not.toHaveBeenCalled();
   });
 
   it('does not show the full import button for non-admin users', async () => {
@@ -257,7 +190,7 @@ describe('InboxPage', () => {
     await user.click(screen.getByRole('button', { name: '预览匿名旅行者' }));
 
     expect(await screen.findByText('待预览档案条目：4')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: '完整导入预览数据' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '资料库迁移中，正式导入已暂停。' })).toBeInTheDocument();
     expect(screen.queryByText('候选索引')).not.toBeInTheDocument();
     expect(screen.queryByText('确认计划')).not.toBeInTheDocument();
     expect(screen.queryByText('已有草稿')).not.toBeInTheDocument();

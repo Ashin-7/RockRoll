@@ -339,7 +339,7 @@ describe('ArchivePage', () => {
     expect(await screen.findByText('Archive collection added.')).toBeInTheDocument();
   });
 
-  it('previews an Anontraveler collection URL and imports it with custom title and description', async () => {
+  it('previews an Anontraveler collection URL and pauses the formal import before writing a draft', async () => {
     const user = userEvent.setup();
     const loadCollections = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(collections);
     const previewAnontraveler = vi.fn().mockResolvedValue(anontravelerPreview);
@@ -389,39 +389,12 @@ describe('ArchivePage', () => {
     expect(screen.getByText('Album three')).toBeInTheDocument();
     expect(screen.queryByText('Album four')).not.toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText('Title'));
-    await user.type(screen.getByLabelText('Title'), 'Custom archive title');
-    await user.clear(screen.getByLabelText('Description'));
-    await user.type(screen.getByLabelText('Description'), 'Custom archive description.');
-    await user.click(screen.getByRole('button', { name: 'Import collection' }));
-
-    expect(mapPreviewCandidates).toHaveBeenCalledWith(anontravelerPreview);
-    expect(saveCandidatesDraft).toHaveBeenCalledWith({
-      sourceName: 'anontraveler',
-      query: anontravelerPreview.sourceUrl,
-      candidates: previewCandidates,
-    });
-    expect(createReviewPlan).toHaveBeenCalledWith({
-      importJobId: 'job-1',
-      sourceName: 'anontraveler',
-      sourceUrl: anontravelerPreview.sourceUrl,
-      candidates: previewCandidates,
-      archiveCollection: {
-        externalId: 'version-1',
-        title: 'Custom archive title',
-        description: 'Custom archive description.',
-        collectionType: 'album_rank',
-      },
-      archiveItems: anontravelerPreview.archiveItems,
-    });
-    expect(commitPublicImport).toHaveBeenCalled();
-    await waitFor(() => expect(loadCollections).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('Import finished: 4 created, 1 matched, 0 skipped.')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Import summary: preview 4 archive items, saved 1 candidates, planned 6 review items, committed 5 rows. Planned breakdown: artists 1, albums 1, archive collections 1, archive items 3, songs 0, media assets 0.',
-      ),
-    ).toBeInTheDocument();
+    const paused = screen.getByRole('button', { name: 'Catalog imports are paused during migration.' });
+    expect(paused).toBeDisabled();
+    await user.click(paused);
+    expect(saveCandidatesDraft).not.toHaveBeenCalled();
+    expect(createReviewPlan).not.toHaveBeenCalled();
+    expect(commitPublicImport).not.toHaveBeenCalled();
   });
 
   it('scans the Anontraveler directory and fills the URL without previewing or importing', async () => {

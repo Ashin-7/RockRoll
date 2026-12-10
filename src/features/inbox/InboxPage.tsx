@@ -1,3 +1,4 @@
+import { catalogImportPaused } from './catalogImportStatus';
 import { FormEvent, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
 import { AnontravelerPreview } from './anontraveler.types';
@@ -124,6 +125,7 @@ export function InboxPage({
   }
 
   async function handleImportAnontravelerPreview() {
+    if (catalogImportPaused) return;
     if (!anontravelerPreview) {
       return;
     }
@@ -286,9 +288,9 @@ export function InboxPage({
                   <button
                     type="button"
                     onClick={handleImportAnontravelerPreview}
-                    disabled={isCommittingPublicImport || anontravelerPreview.archiveItems.length === 0}
+                    disabled={catalogImportPaused || isCommittingPublicImport || anontravelerPreview.archiveItems.length === 0}
                   >
-                    {isCommittingPublicImport ? t('inbox.fullImportLoading') : t('inbox.fullImportSubmit')}
+                    {catalogImportPaused ? t('albums.importFrozen') : isCommittingPublicImport ? t('inbox.fullImportLoading') : t('inbox.fullImportSubmit')}
                   </button>
                   {isCommittingPublicImport ? <p role="status">{t('inbox.fullImportStatus')}</p> : null}
                 </>

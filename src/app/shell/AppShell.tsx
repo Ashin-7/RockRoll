@@ -1,4 +1,5 @@
 import './AppShell.css';
+import { useEffect, useRef } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
 import { MessageKey } from '../../i18n/messages';
 
@@ -27,11 +28,17 @@ export function AppShell({
   onSignOut,
 }: AppShellProps) {
   const { locale, setLocale, t } = useI18n();
+  const activeNavItemRef = useRef<HTMLAnchorElement>(null);
   const displayName = accountName ?? t('auth.guest');
   const isLibraryRoute = currentHash === '#albums' || currentHash.startsWith('#album/');
+  const isSongsRoute = currentHash === '#songs' || currentHash.startsWith('#song/');
   const isEditorial =
     currentHash === '#backstage' ||
     isLibraryRoute ||
+    isSongsRoute ||
+    currentHash.startsWith('#artist/') ||
+    currentHash === '#auth' ||
+    currentHash === '#toolbox' ||
     currentHash === '#library' ||
     currentHash === '#practice' ||
     currentHash === '#archive' ||
@@ -42,8 +49,20 @@ export function AppShell({
       return true;
     }
 
+    if (href === '#songs' && isSongsRoute) {
+      return true;
+    }
+
     return currentHash === href;
   }
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 900px)').matches) {
+      return;
+    }
+
+    activeNavItemRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [currentHash]);
 
   return (
     <div className={`app-shell${isEditorial ? ' app-shell--editorial' : ''}`}>
@@ -67,6 +86,7 @@ export function AppShell({
                 className={isActive ? 'is-active' : undefined}
                 href={item.href}
                 key={item.href}
+                ref={isActive ? activeNavItemRef : undefined}
               >
                 {t(item.labelKey)}
               </a>

@@ -374,7 +374,7 @@ export function PracticeHistoryPage({
           {statisticItems.map((item) => (
             <div className="practice-statistics__item" key={item.label}>
               <dt>{item.label}</dt>
-              <dd>{item.value}</dd>
+              <dd className="practice-statistics__value">{item.value}</dd>
             </div>
           ))}
         </dl>

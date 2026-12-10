@@ -228,6 +228,11 @@
   scrollbar-gutter: stable;
 }
 
+.library-table-wrap:focus-visible {
+  outline: 3px solid var(--control-focus, var(--editorial-blue, var(--color-accent)));
+  outline-offset: 3px;
+}
+
 .library-asset-table {
   width: 100%;
   min-width: 54rem;

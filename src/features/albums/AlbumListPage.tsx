@@ -2,7 +2,7 @@
 import { Panel } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
 import { AlbumCollectionOption, AlbumCollectionPageInput, AlbumCollectionSummary, AlbumSummary } from './album.types';
-import { getAlbumCollectionById, listAlbumCollectionOptions, listAlbumCollections } from './albums.service';
+import { getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
 import './AlbumListPage.css';
 
 const albumPageSize = 25;
@@ -245,8 +245,6 @@ export function AlbumListPage({
     ?? collectionOptions[0]?.title
     ?? '';
   const selectedStyleLabel = selectedStyle || t('albums.allStyles');
-  const collectionInputValue = isCollectionDropdownOpen ? collectionSearch : selectedCollectionLabel;
-  const styleInputValue = isStyleDropdownOpen ? styleSearch : selectedStyleLabel;
   const filteredCollections = displayCollections
     .map((collection) => ({
       ...collection,
@@ -380,82 +378,155 @@ export function AlbumListPage({
         <aside className="albums-hero__note">
           <strong>2025 版</strong>
           <p>这不是权威答案，是一间私人唱片房里，经过多年反复聆听留下的顺序。</p>
+          <p>{t('albums.writeFrozen')}</p>
         </aside>
       </Panel>
 
       <section className="albums-toolbar" aria-label={t('albums.toolbarLabel')}>
         {!hasProvidedAlbums && collectionOptions.length > 0 ? (
-          <div className="ui-searchable-dropdown albums-filter-dropdown" onBlur={handleCollectionDropdownBlur}>
-            <span>Collection category</span>
-            <input
-              className="albums-filter-input"
-              type="search"
-              value={collectionInputValue}
-              aria-label="Collection category"
+          <div
+            className="ui-searchable-dropdown albums-filter-dropdown"
+            onBlur={handleCollectionDropdownBlur}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setIsCollectionDropdownOpen(false);
+                setCollectionSearch('');
+                event.currentTarget.querySelector<HTMLButtonElement>('.albums-filter-trigger')?.focus();
+              }
+            }}
+          >
+            <span className="albums-filter-label">{t('albums.collectionFilterLabel')}</span>
+            <button
+              className={`ui-button-unstyled albums-filter-trigger${isCollectionDropdownOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-label={`${t('albums.collectionFilterLabel')}: ${selectedCollectionLabel}`}
               aria-expanded={isCollectionDropdownOpen}
               aria-controls="album-collection-filter-panel"
-              onFocus={() => setIsCollectionDropdownOpen(true)}
-              onClick={() => setIsCollectionDropdownOpen(true)}
-              onChange={(event) => {
-                setCollectionSearch(event.target.value);
-                setIsCollectionDropdownOpen(true);
+              onClick={() => {
+                setCollectionSearch('');
+                setIsStyleDropdownOpen(false);
+                setStyleSearch('');
+                setIsCollectionDropdownOpen((currentValue) => !currentValue);
               }}
-            />
+            >
+              <span className="albums-filter-trigger__value">{selectedCollectionLabel}</span>
+              <span className="albums-filter-trigger__chevron" aria-hidden="true" />
+            </button>
             {isCollectionDropdownOpen ? (
-              <div className="albums-dropdown-panel" id="album-collection-filter-panel">
-                <div className="albums-dropdown-list" aria-label="Collection categories">
+              <div
+                className="albums-dropdown-panel"
+                id="album-collection-filter-panel"
+                role="region"
+                aria-label={t('albums.collectionFilterLabel')}
+              >
+                <label className="albums-dropdown-search">
+                  <span>{t('albums.collectionSearchLabel')}</span>
+                  <input
+                    autoFocus
+                    type="search"
+                    value={collectionSearch}
+                    aria-label={t('albums.collectionSearchLabel')}
+                    placeholder={t('albums.collectionSearchLabel')}
+                    onChange={(event) => setCollectionSearch(event.target.value)}
+                  />
+                </label>
+                <div className="albums-dropdown-list" aria-label={t('albums.collectionFilterLabel')}>
                   {filteredCollectionOptions.map((collection) => (
                     <button
                       type="button"
                       className={`ui-button-unstyled albums-dropdown-option${collection.id === selectedCollectionId ? ' is-selected' : ''}`}
+                      aria-pressed={collection.id === selectedCollectionId}
                       key={collection.id}
                       onClick={() => selectCollectionFromDropdown(collection.id)}
                     >
-                      {collection.title}
+                      <span>{collection.title}</span>
+                      <span className="albums-dropdown-option__mark" aria-hidden="true">
+                        {collection.id === selectedCollectionId ? '✓' : ''}
+                      </span>
                     </button>
                   ))}
+                  {filteredCollectionOptions.length === 0 ? (
+                    <p className="albums-dropdown-empty">{t('albums.noCollectionMatches')}</p>
+                  ) : null}
                 </div>
               </div>
             ) : null}
           </div>
         ) : null}
         {!isLoading && displayCollections.length > 0 ? (
-          <div className="ui-searchable-dropdown albums-filter-dropdown" onBlur={handleStyleDropdownBlur}>
-            <span>{t('albums.styleFilterLabel')}</span>
-            <input
-              className="albums-filter-input"
-              type="search"
-              value={styleInputValue}
-              aria-label={t('albums.styleFilterLabel')}
+          <div
+            className="ui-searchable-dropdown albums-filter-dropdown"
+            onBlur={handleStyleDropdownBlur}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setIsStyleDropdownOpen(false);
+                setStyleSearch('');
+                event.currentTarget.querySelector<HTMLButtonElement>('.albums-filter-trigger')?.focus();
+              }
+            }}
+          >
+            <span className="albums-filter-label">{t('albums.styleFilterLabel')}</span>
+            <button
+              className={`ui-button-unstyled albums-filter-trigger${isStyleDropdownOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-label={`${t('albums.styleFilterLabel')}: ${selectedStyleLabel}`}
               aria-expanded={isStyleDropdownOpen}
               aria-controls="album-style-filter-panel"
-              onFocus={() => setIsStyleDropdownOpen(true)}
-              onClick={() => setIsStyleDropdownOpen(true)}
-              onChange={(event) => {
-                setStyleSearch(event.target.value);
-                setIsStyleDropdownOpen(true);
+              onClick={() => {
+                setStyleSearch('');
+                setIsCollectionDropdownOpen(false);
+                setCollectionSearch('');
+                setIsStyleDropdownOpen((currentValue) => !currentValue);
               }}
-            />
+            >
+              <span className="albums-filter-trigger__value">{selectedStyleLabel}</span>
+              <span className="albums-filter-trigger__chevron" aria-hidden="true" />
+            </button>
             {isStyleDropdownOpen ? (
-              <div className="albums-dropdown-panel" id="album-style-filter-panel">
-                <div className="albums-dropdown-list" aria-label="Style options">
+              <div
+                className="albums-dropdown-panel"
+                id="album-style-filter-panel"
+                role="region"
+                aria-label={t('albums.styleFilterLabel')}
+              >
+                <label className="albums-dropdown-search">
+                  <span>{t('albums.styleSearchLabel')}</span>
+                  <input
+                    autoFocus
+                    type="search"
+                    value={styleSearch}
+                    aria-label={t('albums.styleSearchLabel')}
+                    placeholder={t('albums.styleSearchLabel')}
+                    onChange={(event) => setStyleSearch(event.target.value)}
+                  />
+                </label>
+                <div className="albums-dropdown-list" aria-label={t('albums.styleFilterLabel')}>
                   <button
                     type="button"
                     className={`ui-button-unstyled albums-dropdown-option${!selectedStyle ? ' is-selected' : ''}`}
+                    aria-pressed={!selectedStyle}
                     onClick={() => selectStyleFromDropdown('')}
                   >
-                    {t('albums.allStyles')}
+                    <span>{t('albums.allStyles')}</span>
+                    <span className="albums-dropdown-option__mark" aria-hidden="true">{!selectedStyle ? '✓' : ''}</span>
                   </button>
                   {filteredStyleOptions.map((styleName) => (
                     <button
                       type="button"
                       className={`ui-button-unstyled albums-dropdown-option${styleName === selectedStyle ? ' is-selected' : ''}`}
+                      aria-pressed={styleName === selectedStyle}
                       key={styleName}
                       onClick={() => selectStyleFromDropdown(styleName)}
                     >
-                      {styleName}
+                      <span>{styleName}</span>
+                      <span className="albums-dropdown-option__mark" aria-hidden="true">
+                        {styleName === selectedStyle ? '✓' : ''}
+                      </span>
                     </button>
                   ))}
+                  {filteredStyleOptions.length === 0 && styleSearch.trim() ? (
+                    <p className="albums-dropdown-empty">{t('albums.noStyleMatches')}</p>
+                  ) : null}
                 </div>
               </div>
             ) : null}

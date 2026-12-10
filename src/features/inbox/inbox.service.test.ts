@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// 保留旧导入算法的回归用例；迁移期的实际冻结由独立服务测试覆盖。
+vi.mock('./catalogImportStatus', () => ({ catalogImportPaused: false }));
+
 const getUserMock = vi.fn();
 const profileSingleMock = vi.fn();
 const profileEqMock = vi.fn(() => ({ single: profileSingleMock }));
