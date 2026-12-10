@@ -1,6 +1,9 @@
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildServer, requireAdmin } from '../src/app.js';
@@ -29,12 +32,17 @@ function createDatabase(
 } {
   return {
     ping: async () => undefined,
+    withTransaction: async (fn) => fn({ query: async () => ({ rows: [] }) }),
     listPublicAlbums: vi.fn(),
     findPublicAlbum: vi.fn(),
     listAlbumCollectionOptions: vi.fn(),
     findAlbumCollection: vi.fn(),
     close: async () => undefined,
     findSessionByTokenHash: vi.fn(async () => session),
+    findAuthUserByEmail: vi.fn(async () => undefined),
+    findPrimaryAdminUserId: vi.fn(async () => undefined),
+    createSession: vi.fn(async () => undefined),
+    revokeSessionByTokenHash: vi.fn(async () => false),
     listPublicArtists: vi.fn(async () => artists),
     findPublicArtistById: vi.fn(async () => artist),
   };
@@ -372,6 +380,60 @@ describe('RockRoll API', () => {
         message: 'Database unavailable',
         requestId: expect.any(String),
       },
+    });
+  });
+
+  describe('static web hosting', () => {
+    let tempDir: string | undefined;
+
+    afterEach(async () => {
+      if (tempDir) {
+        await rm(tempDir, { recursive: true, force: true });
+        tempDir = undefined;
+      }
+    });
+
+    it('serves built frontend assets and SPA fallback while keeping API 404 and blocking traversal', async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'rockroll-web-'));
+      const webDir = join(tempDir, 'dist');
+      await mkdir(join(webDir, 'assets'), { recursive: true });
+      await writeFile(join(tempDir, 'secret.txt'), 'do-not-leak', 'utf8');
+      await writeFile(join(webDir, 'index.html'), '<!doctype html><div id="root">RockRoll</div>', 'utf8');
+      await writeFile(join(webDir, 'assets', 'app.js'), 'console.log("ok");', 'utf8');
+
+      app = buildServer({ logger: false }, { webDir });
+
+      const rootResponse = await app.inject({
+        method: 'GET',
+        url: '/',
+        headers: { authorization: 'Bearer stale-token' },
+      });
+      expect(rootResponse.statusCode).toBe(200);
+      expect(rootResponse.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(rootResponse.headers['cache-control']).toBe('no-cache');
+      expect(rootResponse.body).toContain('RockRoll');
+
+      const assetResponse = await app.inject({ method: 'GET', url: '/assets/app.js' });
+      expect(assetResponse.statusCode).toBe(200);
+      expect(assetResponse.headers['content-type']).toBe('application/javascript; charset=utf-8');
+      expect(assetResponse.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+      expect(assetResponse.body).toBe('console.log("ok");');
+
+      const spaFallback = await app.inject({ method: 'GET', url: '/albums/preview' });
+      expect(spaFallback.statusCode).toBe(200);
+      expect(spaFallback.headers['content-type']).toBe('text/html; charset=utf-8');
+
+      const missingAsset = await app.inject({ method: 'GET', url: '/assets/missing.js' });
+      expect(missingAsset.statusCode).toBe(404);
+      expect(missingAsset.json().error.code).toBe('NOT_FOUND');
+
+      const missingApi = await app.inject({ method: 'GET', url: '/api/missing' });
+      expect(missingApi.statusCode).toBe(404);
+      expect(missingApi.json().error.code).toBe('NOT_FOUND');
+
+      const traversal = await app.inject({ method: 'GET', url: '/%2e%2e/secret.txt' });
+      expect(traversal.statusCode).toBe(404);
+      expect(traversal.body).not.toContain('do-not-leak');
     });
   });
 });

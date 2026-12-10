@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rockroll_app}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      ROCKROLL_MIGRATOR_PASSWORD: ${ROCKROLL_MIGRATOR_PASSWORD:?ROCKROLL_MIGRATOR_PASSWORD is required}
+      ROCKROLL_RUNTIME_PASSWORD: ${ROCKROLL_RUNTIME_PASSWORD:?ROCKROLL_RUNTIME_PASSWORD is required}
+    ports:
+      # 仅监听宿主机回环口，禁止公网直连 5432；需要本机联调时通过 SSH 隧道转发。
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ROCKROLL_API_HOST: 0.0.0.0
+      ROCKROLL_API_PORT: 8787
+      ROCKROLL_WEB_DIR: /app/dist
+      ROCKROLL_FILES_DIR: /app/data/files
+      ROCKROLL_DATABASE_URL: postgresql://rockroll_runtime:${ROCKROLL_RUNTIME_PASSWORD:?ROCKROLL_RUNTIME_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-rockroll_app}
+      ROCKROLL_MIGRATION_DATABASE_URL: postgresql://rockroll_migrator:${ROCKROLL_MIGRATOR_PASSWORD:?ROCKROLL_MIGRATOR_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-rockroll_app}
+      ROCKROLL_MIGRATION_DATABASE_NAME: ${POSTGRES_DB:-rockroll_app}
+      ROCKROLL_COOKIE_SECURE: ${ROCKROLL_COOKIE_SECURE:-auto}
+      ROCKROLL_SESSION_TTL_DAYS: ${ROCKROLL_SESSION_TTL_DAYS:-30}
+      ROCKROLL_ANONTRAVELER_SYNC_INTERVAL_HOURS: ${ROCKROLL_ANONTRAVELER_SYNC_INTERVAL_HOURS:-0}
+      ROCKROLL_ANONTRAVELER_SYNC_SCOPE: ${ROCKROLL_ANONTRAVELER_SYNC_SCOPE:-ranks}
+      ROCKROLL_ANONTRAVELER_SYNC_DELAY_MS: ${ROCKROLL_ANONTRAVELER_SYNC_DELAY_MS:-300}
+    volumes:
+      - ./data/files:/app/data/files
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 未绑定域名时默认 :80（可通过 http://服务器IP 访问）；绑定域名后改为实际域名即自动签发 HTTPS。
+      ROCKROLL_SITE_ADDRESS: ${ROCKROLL_SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config

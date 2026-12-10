@@ -1,4 +1,5 @@
 import { BUSINESS_FOUNDATION_MIGRATION } from './business-foundation.js';
+import { CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION } from './catalog-normalization-and-runtime-access.js';
 import { IDENTITY_FOUNDATION_MIGRATION } from './identity-foundation.js';
 import { IDENTITY_SESSION_READ_MIGRATION } from './identity-session-read.js';
 import { PUBLIC_ARTISTS_READ_MIGRATION } from './public-artists-read.js';
@@ -11,6 +12,7 @@ const migrations = [
   BUSINESS_FOUNDATION_MIGRATION,
   PUBLIC_ARTISTS_READ_MIGRATION,
   PUBLIC_ALBUMS_READ_MIGRATION,
+  CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION,
 ] as const;
 
 validateMigrationRegistry(migrations);

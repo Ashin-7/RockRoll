@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { IDENTITY_FOUNDATION_MIGRATION } from '../src/migrations/identity-foundation.js';
 import { IDENTITY_SESSION_READ_MIGRATION } from '../src/migrations/identity-session-read.js';
 import { BUSINESS_FOUNDATION_MIGRATION } from '../src/migrations/business-foundation.js';
+import { CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION } from '../src/migrations/catalog-normalization-and-runtime-access.js';
 import { DATABASE_MIGRATIONS } from '../src/migrations/index.js';
 import { PUBLIC_ARTISTS_READ_MIGRATION } from '../src/migrations/public-artists-read.js';
 import { PUBLIC_ALBUMS_READ_MIGRATION } from '../src/migrations/public-albums-read.js';
@@ -108,6 +109,7 @@ describe('self-hosted database migrations', () => {
       BUSINESS_FOUNDATION_MIGRATION,
       PUBLIC_ARTISTS_READ_MIGRATION,
       PUBLIC_ALBUMS_READ_MIGRATION,
+      CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION,
     ]);
     expect(() => validateMigrationRegistry(DATABASE_MIGRATIONS)).not.toThrow();
   });
@@ -255,6 +257,41 @@ describe('self-hosted database migrations', () => {
     expect(sql.match(/security_barrier = true/g)).toHaveLength(2);
     expect(sql).not.toMatch(/grant (insert|update|delete|all)/i);
     expect(sql).not.toMatch(/grant select[^;]*on public\.(archive_items|external_sources)\b/i);
+  });
+
+  it('normalizes formal catalog columns, removes runtime jsonb lateral joins, adds indexes, and opens runtime privileges', () => {
+    const sql = CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION.sql;
+
+    // 幂等回填：封面、曲风、艺人、乐评均从 external_sources 写回正式列，且 public 不读取 private 来源。
+    expect(sql).toMatch(/insert into public\.artists \(user_id, name, visibility\)/i);
+    expect(sql).toMatch(/update public\.albums as a/i);
+    expect(sql).toMatch(/update public\.archive_items as i/i);
+    expect(sql).toMatch(/a\.visibility = 'public' and es\.visibility = 'public'/i);
+
+    // 视图重建：不再在运行时 lateral join external_sources 或解析 jsonb。
+    const viewMatch = sql.match(/create or replace view public\.album_catalog_entries[\s\S]*?;/i);
+    expect(viewMatch?.[0]).toBeTruthy();
+    expect(viewMatch![0]).not.toMatch(/external_sources/i);
+    expect(viewMatch![0]).not.toMatch(/jsonb_array_elements/i);
+    expect(viewMatch![0]).not.toMatch(/left join lateral/i);
+
+    // 检索与曲风索引：不依赖 superuser 才能安装的扩展。
+    expect(sql).toMatch(/create index if not exists albums_styles_gin_idx[\s\S]+using gin \(styles\)/i);
+    expect(sql).toMatch(/create index if not exists albums_search_tsv_idx[\s\S]+to_tsvector/i);
+    expect(sql).toMatch(/create index if not exists artists_search_tsv_idx[\s\S]+to_tsvector/i);
+    expect(sql).toMatch(/create index if not exists archive_items_search_tsv_idx[\s\S]+to_tsvector/i);
+    expect(sql).not.toMatch(/create extension/i);
+
+    // Fastify 独占权限：放开正式业务表与会话读写，同时保持退役 import_* 表、rockroll_meta 与账号写权限隔离。
+    expect(sql).toMatch(/alter table public\.songs disable row level security/i);
+    expect(sql).toMatch(/alter table public\.practice_sessions disable row level security/i);
+    expect(sql).toMatch(/grant select, insert, update, delete on[\s\S]+public\.albums[\s\S]+public\.media_links[\s\S]+to rockroll_runtime/i);
+    expect(sql).toMatch(/grant select on rockroll_auth\.credentials to rockroll_runtime/i);
+    expect(sql).toMatch(/grant select, insert, update, delete on rockroll_auth\.sessions to rockroll_runtime/i);
+    expect(sql).not.toMatch(/grant[\s\S]+(import_jobs|import_candidates|import_drafts|import_review_items)/i);
+    expect(sql).not.toMatch(/grant[\s\S]+rockroll_auth\.password_reset_tokens/i);
+    expect(sql).not.toMatch(/grant\s+(insert|update|delete|all)[^;]+rockroll_auth\.(users|credentials)/i);
+    expect(sql).not.toMatch(/grant[\s\S]+rockroll_meta/i);
   });
 
   it('applies an unapplied migration in one locked transaction and records its checksum', async () => {

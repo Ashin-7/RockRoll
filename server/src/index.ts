@@ -1,3 +1,8 @@
+import { createAnontravelerClient } from './anontraveler-client.js';
+import {
+  AnontravelerSyncConflictError,
+  createAnontravelerSyncManager,
+} from './anontraveler-sync.js';
 import { buildServer } from './app.js';
 import { loadServerConfig } from './config.js';
 import { createPostgresDatabase } from './database.js';
@@ -6,7 +11,57 @@ const config = loadServerConfig();
 const database = config.databaseUrl
   ? createPostgresDatabase(config.databaseUrl)
   : undefined;
-const app = buildServer({ logger: true }, { database });
+const anontravelerSyncManager = database
+  ? createAnontravelerSyncManager({
+    client: createAnontravelerClient(),
+    runner: database,
+  })
+  : undefined;
+
+const app = buildServer(
+  { logger: true },
+  {
+    database,
+    webDir: config.webDir,
+    cookieSecure: config.cookieSecure,
+    sessionTtlDays: config.sessionTtlDays,
+    anontravelerSyncManager,
+    anontravelerSyncDelayMs: config.anontravelerSyncDelayMs,
+    anontravelerSyncScope: config.anontravelerSyncScope,
+  },
+);
+
+if (database && anontravelerSyncManager && config.anontravelerSyncIntervalHours > 0) {
+  const intervalMs = config.anontravelerSyncIntervalHours * 60 * 60 * 1_000;
+  const timer = setInterval(async () => {
+    try {
+      const adminUserId = await database.findPrimaryAdminUserId();
+      if (!adminUserId) {
+        app.log.warn('Skipping scheduled Anontraveler sync: no admin account found');
+        return;
+      }
+      anontravelerSyncManager.startSyncAllInBackground(adminUserId, {
+        scope: config.anontravelerSyncScope,
+        delayMs: config.anontravelerSyncDelayMs,
+      });
+      app.log.info(
+        { scope: config.anontravelerSyncScope, delayMs: config.anontravelerSyncDelayMs },
+        'Scheduled Anontraveler catalog sync started',
+      );
+    } catch (error) {
+      if (error instanceof AnontravelerSyncConflictError) {
+        app.log.info('Skipping scheduled Anontraveler sync: previous sync is still running');
+        return;
+      }
+      app.log.error(error, 'Scheduled Anontraveler sync failed to start');
+    }
+  }, intervalMs);
+  timer.unref();
+
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+  });
+}
 
 try {
   await app.listen({ host: config.host, port: config.port });

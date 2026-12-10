@@ -21,18 +21,18 @@ Step 0 基线与文档收口（已完成）
 - [x] 更新 `PROJECT_STATUS.md`、`NEXT_TASKS.md`、`SESSION_HANDOFF.md`、`DECISIONS.md`、`PERMISSIONS.md`、`AGENTS.md`
 - [x] 输出当前工作区未提交文件分类清单，等待用户确认是否先建立干净 Git 基线提交
 
-### Step 1｜云端部署骨架 + 数据正规化 + 极简认证（当前唯一下一步）
-- [ ] **1.1 容器与部署编排**：新增多阶段 `Dockerfile`（Fastify 同源托管前端 `dist/` 与 `/api/*`）、`docker-compose.yml`（`postgres:17-alpine` + `rockroll` + `caddy`）、`Caddyfile` 与 `pg_dump` 备份说明，并在香港 ECS 验证拉起与导入 Supabase 备份。
-- [ ] **1.2 正式列数据回填与检索索引**：编写幂等迁移，将 `cover_url`、`styles`、`artist_id`、`note` 从 `external_sources.raw_payload` 回填到 `albums` / `archive_items`，取消运行时 `LATERAL JOIN` JSONB 解析，补齐搜索与曲风索引。
-- [ ] **1.3 极简认证与账号 CLI**：
-  - 实现 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`（`HttpOnly; SameSite=Lax` Cookie Session + Node 内置 `crypto.scrypt` + 基础错误退避）。
-  - 实现服务端 CLI：创建受邀用户、设置/重置密码、管理角色；不实现公开注册与 SMTP。
-  - 验证：401 / 403 / 登录 / 跨刷新保持 / 登出失效测试通过。
+### Step 1｜云端部署骨架 + 数据正规化 + 极简认证（代码侧已完成）
+- [x] **1.1 容器与部署编排（代码侧已完成）**：已实现零新增依赖的 Fastify 静态前端托管（`ROCKROLL_WEB_DIR`），新增多阶段 `Dockerfile`、`.dockerignore`、`docker-compose.yml`（`postgres:17-alpine` + `rockroll` + `caddy`）、`Caddyfile`、`deploy/postgres-init/01-init-rockroll.sh`、`deploy/backup-db.sh` 与 `docs/DEPLOY.md`。（待用户审核提交推送并在香港 ECS 拉起容器及导入 Supabase 备份）
+- [x] **1.2 正式列数据回填与检索索引**：新增增量迁移 `202612100001_catalog_normalization_and_runtime_access`，幂等回填 `cover_url`、`styles`、`artist_id`、`note` 到 `albums` / `archive_items`，重建无 `LATERAL JOIN` JSONB 解析的榜单视图，补齐曲风与全文搜索索引，并放开 Fastify 独占模式所需的 `rockroll_runtime` 业务表与会话权限。
+- [x] **1.3 极简认证与账号 CLI**：
+  - 已实现 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`（`HttpOnly; SameSite=Lax` Cookie Session + Node 内置 `crypto.scrypt` + 内存指数退避）。
+  - 已实现服务端 CLI（`server/src/accounts-cli.ts` / `npm run server:accounts`）：创建受邀用户、设置/重置密码（自动吊销旧会话）、管理角色、列出账号、吊销会话；无公开注册与 SMTP。
+  - 已通过单元与路由集成测试（401 / 403 / 429 退避 / 登录 / 跨刷新保持 / 登出失效 / 账号 CLI 全绿；真实 PostgreSQL 集成测试因本地未提供 `ROCKROLL_ALBUM_TEST_DATABASE_URL` 跳过）。
 
-### Step 2｜补齐自建业务 API，彻底移除 Supabase
-- [ ] **2.1 唱片库与单事务导入 API**：
-  - 公开只读：榜单列表、榜单详情分页/曲风筛选、专辑详情、艺人列表/详情、全库关键字搜索（专辑/艺人/乐评）。
-  - 管理员写：专辑/艺人/榜单维护 + `POST /api/admin/import/anontraveler`（服务端直抓 JSON + 单事务幂等 upsert，失败全回滚）。
+### Step 2｜补齐自建业务 API，彻底移除 Supabase（进行中）
+- [ ] **2.1 唱片库与单事务导入 API（导入同步后端已完成）**：
+  - [x] 服务端 Anontraveler 自动同步：`POST /api/admin/import/anontraveler`（单 URL 单事务幂等 upsert）、`POST /api/admin/import/anontraveler/sync-all`（全站公开专辑榜目录翻页限速分批同步，支持 `ranks` / `ranks_and_versions`）、`GET /api/admin/import/anontraveler/status`、`npm run server:sync-anontraveler` CLI 与可选低频定时同步（`ROCKROLL_ANONTRAVELER_SYNC_INTERVAL_HOURS`）。
+  - [ ] 公开只读与全库搜索：榜单列表、榜单详情分页/曲风筛选、专辑详情、艺人列表/详情、全库关键字搜索（专辑/艺人/乐评）及管理员专辑/艺人/榜单维护写接口。
 - [ ] **2.2 个人练琴与真实文件 API**：
   - `/api/songs`、`/api/practice`（owner 隔离，支持真实 `artist_id` / `album_id` 关联）。
   - `/api/files`（直接存储到容器挂载目录 + 数据库元信息，支持上传、下载、PDF/音频流式读取，owner 隔离）。

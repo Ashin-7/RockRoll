@@ -8,6 +8,7 @@
 - **账号管理**：关闭互联网开放注册、邮箱验证、Magic Link 与 SMTP 自助找回密码；账号创建、角色赋予与密码重置仅通过受控服务端 CLI 执行。
 - **鉴权方式**：Fastify 同源 `HttpOnly; SameSite=Lax` Cookie Session + Node 内置 `crypto.scrypt`；Token 仅存服务端哈希，不落前端 Web Storage。
 - **执行层**：Fastify 是 PostgreSQL 17 的唯一业务入口，权限由**应用层统一鉴权中间件（`anon` / `user` / `admin`）+ 显式参数化 SQL 作用域（`visibility = 'public'` / `user_id = $1`）**强制保证；不再为每张业务表维护 Supabase 式 PostgreSQL RLS、列级 grant 或 `migrator` 开关流程。
+- **数据库角色落地（迁移 `202612100001_catalog_normalization_and_runtime_access`）**：`rockroll_runtime` 拥有 13 张正式业务表的读写权限、`rockroll_auth.users` / `credentials` 的只读权限及 `rockroll_auth.sessions` 的读写权限；四张已退役的 `import_*` 中间表、`rockroll_meta`、`rockroll_auth.password_reset_tokens` 以及用户/密码/角色写入均对 `rockroll_runtime` 保持封闭，仅允许服务端账号 CLI 通过管理连接操作。
 - **核心角色不变**：
   - `anon`：仅可读公开正式唱片/艺人/榜单档案与健康检查；调用任何私有读取或写接口统一返回 `401`。
   - `user`（受邀普通用户）：可读公开档案；CRUD 自己的 Songs、Practice 与私有文件（跨 owner 资源统一返回 `404`）；调用管理员写/导入接口返回 `403`。

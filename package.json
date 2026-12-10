@@ -11,6 +11,9 @@
     "server:dev": "tsx watch server/src/index.ts",
     "server:build": "tsc -p server/tsconfig.json",
     "server:migrate": "tsx server/src/migrate.ts",
+    "server:backfill-catalog": "tsx server/src/backfill-catalog.ts",
+    "server:accounts": "tsx server/src/accounts-cli.ts",
+    "server:sync-anontraveler": "tsx server/src/sync-anontraveler-cli.ts",
     "server:import-data": "tsx server/src/import-data.ts",
     "server:start": "node server/dist/index.js",
     "server:test": "vitest --run server/test"

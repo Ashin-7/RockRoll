@@ -17,7 +17,7 @@
 
 ## 2. 当前真实资产与运行环境
 
-- **代码与分支**：`main` 分支（`HEAD 7f2ea3b`），工作区累计 52 个修改文件与 40 个未跟踪文件（含 `server/` 与前期 UI/权限/切源成果），尚未提交。
+- **代码与分支**：`main` 分支已完成 3 组本地回滚基线提交（`438893b`、`1898503`、`9bdaabd`，尚未推送）；当前未提交工作区包含 Step 1.1（容器与同源静态托管）、Step 1.2（正式列回填迁移与 runtime 权限/索引）与 Step 1.3（Cookie Session + `crypto.scrypt` 认证与账号 CLI）改动。
 - **已有真实数据**（源库 PostgreSQL `17.6.1.155`，共 15,021 行，已从 Supabase 下载备份）：
   - 公开音乐档案：`artists` 1,587、`albums` 2,318、`archive_collections` 14、`archive_items` 2,614、`external_sources` 6,597
   - 账号与私有记录：`users/profiles` 2（1 admin + 1 user）、`songs` 2、`practice_sessions` 1、`media_assets/storage.objects` 0
@@ -29,9 +29,14 @@
 
 ## 3. 当前所处阶段与已完成
 
-- [x] **Step 0**：第一性原理重构方案定稿、新架构/权限/协作文档收口、707 KB 历史流水账归档、未提交工作区分类基线盘点完成。
-- [ ] **Step 1（下一步）**：部署编排（`Dockerfile` / `docker-compose.yml` / `Caddyfile`）+ 正式列数据回填迁移 + 极简 Cookie/scrypt 认证与账号 CLI。
-- [ ] **Step 2**：补齐自建业务 API（唱片库/搜索/单事务导入/练琴/真实文件）并彻底移除 Supabase 与 Demo Mode。
+- [x] **Step 0**：第一性原理重构方案定稿、新架构/权限/协作文档收口、707 KB 历史流水账归档、3 组本地基线提交（`438893b` / `1898503` / `9bdaabd`）完成。
+- [x] **Step 1（代码侧已完成）**：
+  - [x] **1.1 容器与部署编排（代码侧完成）**：Fastify 零新增依赖同源静态托管 + `Dockerfile` + `docker-compose.yml`（PG 17 + Fastify + Caddy）+ 角色初始化与备份脚本 + `docs/DEPLOY.md`。
+  - [x] **1.2 正式列数据回填与检索索引**：新增增量迁移 `202612100001_catalog_normalization_and_runtime_access`，幂等回填 `albums.cover_url` / `styles` / `artist_id` 与 `archive_items.note`，重建无 `LATERAL JOIN` 的 `album_catalog_entries` 视图，补齐曲风 GIN 与全文搜索索引，并放开 Fastify 独占模式所需的 `rockroll_runtime` 正式业务表与会话表权限。
+  - [x] **1.3 极简 Cookie 认证与账号 CLI**：实现 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`（`HttpOnly; SameSite=Lax` Cookie + `crypto.scrypt` + 内存指数退避），以及服务端账号管理 CLI（`npm run server:accounts`：`list` / `create` / `set-password` / `set-role` / `revoke-sessions`），不含公开注册与 SMTP。
+- [ ] **Step 2（进行中）**：
+  - [x] **Anontraveler 自动同步引擎**：已实现服务端 JSON 抓取（修正全站目录 `POST /api/rank/ranks/all/0` `page=1..N` 翻页并过滤专辑榜）、单榜单单事务幂等 upsert、全站限速同步、管理员 API（`/api/admin/import/anontraveler*`）、`server:sync-anontraveler` CLI 与可选低频定时同步。
+  - [ ] 其余 Step 2 任务：补齐全库搜索、管理员唱片/艺人/榜单写 API、个人练琴与真实文件 API，并彻底移除前端 Supabase 与 Demo Mode。
 - [ ] **Step 3**：产品闭环（合并 `#albums`/`#archive`、补齐 `#artists` 与全库搜索、专辑一键入练琴、真实文件预览/播放、真实首页 `Backstage`、`toolbox` 懒加载隔离）。
 
 ## 4. 当前主要风险
