@@ -1,0 +1,18 @@
+import { BUSINESS_FOUNDATION_MIGRATION } from './business-foundation.js';
+import { IDENTITY_FOUNDATION_MIGRATION } from './identity-foundation.js';
+import { IDENTITY_SESSION_READ_MIGRATION } from './identity-session-read.js';
+import { PUBLIC_ARTISTS_READ_MIGRATION } from './public-artists-read.js';
+import { PUBLIC_ALBUMS_READ_MIGRATION } from './public-albums-read.js';
+import { validateMigrationRegistry } from './runner.js';
+
+const migrations = [
+  IDENTITY_FOUNDATION_MIGRATION,
+  IDENTITY_SESSION_READ_MIGRATION,
+  BUSINESS_FOUNDATION_MIGRATION,
+  PUBLIC_ARTISTS_READ_MIGRATION,
+  PUBLIC_ALBUMS_READ_MIGRATION,
+] as const;
+
+validateMigrationRegistry(migrations);
+
+export const DATABASE_MIGRATIONS = Object.freeze(migrations);
