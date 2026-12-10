@@ -22,10 +22,26 @@ it('filters the directory, renders ranked reviews and queries styles and pages',
   await userEvent.click(screen.getByRole('button', { name: '乐评清单' }));
   expect(screen.getByText('完整中文乐评。')).toBeInTheDocument();
   expect(screen.queryByText('+ 练琴')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Jazz' }));
+  await userEvent.click(screen.getByRole('button', { name: '曲风筛选' }));
+  await userEvent.click(screen.getByRole('option', { name: 'Jazz' }));
   await userEvent.click(await screen.findByRole('button', { name: '下一页' }));
   expect(await screen.findByText('第 2 / 2 页')).toBeInTheDocument();
   expect(requests).toHaveBeenCalledWith('/api/albums/collections/one?pageIndex=1&pageSize=30&style=Jazz', expect.any(Object));
+});
+
+it('supports searching inside the style dropdown and clearing the active style', async () => {
+  const styles = Array.from({ length: 12 }, (_, index) => `曲风${index + 1}`);
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/albums/collections'
+    ? dataResponse([collection])
+    : dataResponse({ ...collection, albums: [album], availableStyles: styles, totalAlbumCount: 1 })));
+  render(<AlbumListPage collectionId={null} session={null} />);
+  await userEvent.click(await screen.findByRole('button', { name: '曲风筛选' }));
+  await userEvent.type(screen.getByLabelText('搜索曲风'), '12');
+  expect(screen.queryByRole('option', { name: '曲风1' })).toBeNull();
+  await userEvent.click(screen.getByRole('option', { name: '曲风12' }));
+  expect(screen.getByRole('button', { name: '曲风筛选' })).toHaveTextContent('曲风12');
+  await userEvent.click(screen.getByRole('button', { name: '清除曲风筛选' }));
+  expect(screen.getByRole('button', { name: '曲风筛选' })).toHaveTextContent('全部');
 });
 
 it.each(['user', 'admin'] as const)('only exposes sync to the admin role (%s)', async role => {

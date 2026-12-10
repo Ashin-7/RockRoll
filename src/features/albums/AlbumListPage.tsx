@@ -7,6 +7,7 @@ import type { AuthSession } from '../auth/auth.service';
 import { AlbumCards } from './AlbumCards';
 import { CollectionSync } from './CollectionSync';
 import { QuickPracticeSong } from './QuickPracticeSong';
+import { StylePicker } from './StylePicker';
 import type { AlbumCollectionOption } from './album.types';
 import { getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
 import './AlbumListPage.css';
@@ -35,10 +36,7 @@ function CollectionPage({ id, option, signedIn, reviews, onViewChange, revision 
       {header.description && <details><summary>榜单简介</summary><p className="review-text">{header.description}</p></details>}
     </header>}
     <div className="collection-toolbar">
-      <div className="genre-filters" aria-label="曲风筛选">
-        {['', ...styles].map(genre => <Button key={genre} variant="ghost" aria-pressed={style === genre}
-          onClick={() => setFilter({ style: genre, page: 0 })}>{genre || '全部曲风'}</Button>)}
-      </div>
+      <StylePicker styles={styles} value={style} onChange={genre => setFilter({ style: genre, page: 0 })} />
       <div className="view-switch" aria-label="榜单视图">
         <Button variant="ghost" aria-pressed={!reviews} onClick={() => onViewChange(false)}>封面网格</Button>
         <Button variant="ghost" aria-pressed={reviews} onClick={() => onViewChange(true)}>乐评清单</Button>
