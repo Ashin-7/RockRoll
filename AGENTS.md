@@ -154,20 +154,16 @@ Verification:
 
 # 项目定位
 
-RockRoll 是一个私有云优先（Private Cloud First）的音乐档案与练习追踪应用。
+RockRoll 是一个私有云优先（Private Cloud First）的个人音乐档案与练习追踪应用。
 
-项目核心目标：
+2026-12-10 收口后的产品主轴：
 
-- 用户认证与账号管理
-- 以歌曲为中心的练习记录系统
-- 视频、音频、曲谱、Guitar Pro 文件管理
-- 艺人、专辑、风格等音乐资料库
-- 外部音乐元数据导入
-- 长期个人音乐成长档案
+- **主轴**：私人唱片志 / 音乐榜单库（公开只读展示 + 站长策展与服务端导入）
+- **联动配套**：从唱片库生长出的个人练琴工作台（曲目、练琴记录、真实曲谱/音频文件上传与预览）
+- **用户边界**：公开只读 + 站长与极少数受邀账号登录写入（不做公开注册与 SMTP）
+- **冻结模块**：`toolbox`（PDF 六线谱转 MusicXML）冻结现状并移出主导航，不再投入主线精力
 
-当前项目处于 MVP 阶段。
-
-Codex 的目标不是展示复杂架构能力，而是：
+目标不是展示复杂架构能力，而是：
 
 - 保持稳定
 - 保持简单
@@ -209,14 +205,12 @@ Codex 的目标不是展示复杂架构能力，而是：
 
 # 当前技术栈
 
-当前技术栈：
+当前技术栈（运行环境要求 **Node.js 20.19+ / v20.20.2**，本仓库不适用 Node 8 约束）：
 
-- React 18
-- TypeScript
-- Vite
-- Vitest
-- Testing Library
-- Supabase
+- 前端：React 18 + TypeScript + Vite 8 + Vitest + Testing Library + `@radix-ui/react-select`
+- 后端：Node.js 20 + TypeScript + Fastify 5 + `pg`（独立 `server/`，生产同源托管前端 `dist/` 与 `/api/*`）
+- 数据库与部署：自建 PostgreSQL 17 + Docker Compose + Caddy
+- 迁移状态：正在移除历史 Supabase 运行时依赖，严禁新增 Supabase 耦合
 
 未经用户明确要求，不允许主动引入：
 
@@ -228,10 +222,9 @@ Codex 的目标不是展示复杂架构能力，而是：
 - Zustand
 - CSS-in-JS
 - 新数据库
-- 新 ORM
+- ORM（Prisma / Drizzle / TypeORM 等）
+- 消息队列 / Redis / 微服务 / 微前端
 - 新构建工具
-- 微服务
-- 微前端
 
 新增依赖前必须说明：
 
@@ -258,8 +251,9 @@ Codex 的目标不是展示复杂架构能力，而是：
 
 当前状态：
 
+- `src/components/ui/`：已建立薄封装基础控件（`Button`、`Input`、`Textarea`、`Select`、`Field`、`Panel`、`SectionHeading`、`StatCard`、`ActionBar` 等）
+- `@radix-ui/react-select`：已引入（仅通过 `src/components/ui/` 薄封装使用）
 - shadcn/ui：未引入
-- Radix UI：未引入
 - Lucide React：未引入
 
 规则：
@@ -375,32 +369,25 @@ docs/
 
 当前阶段：
 
-    MVP Phase 1
-
-当前策略：
-
-    Practice First
+    2026-12-10 架构瘦身与彻底退出 Supabase（详见 docs/NEXT_TASKS.md 的 Step 0 → Step 3）
 
 原则：
 
 - 不提前优化
 - 不提前抽象
-- 不提前美化
-- 不提前桌面化
+- 桌面端优先（暂不扩展移动端适配）
+- 不提前桌面化（暂不引入 Tauri）
 
 ---
 
 # 当前开发顺序
 
-1. Practice 数据模型
-2. Practice CRUD
-3. Song 与 Practice 关联
-4. Practice History
-5. Practice Statistics
-6. Auth 最小闭环
-7. Song Library
-8. Artist Library
-9. Metadata Inbox
+严格以 `docs/NEXT_TASKS.md` 为唯一路线：
+
+1. Step 0：文档收口与工作区基线整理
+2. Step 1：Docker Compose 部署骨架 + 正式列数据回填 + 极简 Cookie/scrypt 认证与账号 CLI
+3. Step 2：补齐 Fastify 业务 API（唱片库/搜索/单事务导入/练琴/真实文件）并彻底移除 Supabase 与 Demo Mode
+4. Step 3：产品闭环（合并 `#albums`/`#archive`、打通唱片库与练琴房、真实首页、`toolbox` 懒加载隔离）
 
 ---
 
@@ -557,38 +544,21 @@ npm run build
 
 ---
 
-# Supabase 规则
+# 数据库与权限规则
 
-数据库修改：
+数据库修改（`server/src/migrations/`）：
 
-- 新增 migration
-- 不修改历史 migration
-- 考虑 RLS
-- 考虑索引
-- 考虑权限
-- 考虑兼容性
+- 新增增量 migration，不修改已应用的历史 migration
+- 考虑索引、外键、唯一约束与数据回填幂等性
+- Fastify 是 PostgreSQL 17 的唯一业务访问入口，**不再要求为每张业务表复制 Supabase 式全表 RLS 或列级 grant**；权限由服务端统一鉴权中间件与显式参数化 SQL 作用域保证
+- 修改后同步更新类型、测试与 `docs/PERMISSIONS.md`
 
-禁止：
+权限边界（详见 `docs/PERMISSIONS.md`）：
 
-- 删除已有字段
-- 删除已有表
-- 删除 seed 数据
-
-修改后：
-
-- 更新 migration
-- 更新类型
-- 更新文档
-
-权限边界：
-
-- Practice 和 Songs / 曲目是普通登录用户可拥有和维护的核心私有 CRUD 能力。
-- 除 Practice 和 Songs / 曲目外，所有涉及新增、编辑、删除、导入、确认、提交、匹配、回填、批量处理等写操作的入口，默认仅管理员可见、可触发、可通过 RLS。
-- Archive / 档案正式资料的查询可以公共开放；公共开放仅限读取明确标记为 public 的资料，不代表允许匿名或普通用户写入。
-- Artist、Album、Archive collection、Archive item、External source、Import job / candidate / draft / review item 等资料库和导入相关 CRUD，必须明确区分 anon、authenticated user、admin 的权限。
-- 前端隐藏按钮只是体验层；真正权限必须由 Supabase RLS / policy / RPC 权限保证，禁止只靠 UI 判断。
-- 新增任何 CRUD 或导入入口前，必须先写清楚权限矩阵：谁可见、谁可读、谁可写、谁可删除、失败时怎么提示。
-- 当前权限矩阵维护在 `docs/PERMISSIONS.md`；改动权限前必须同步更新该文档。
+- 公开只读：`visibility = 'public'` 的唱片、艺人、榜单档案对 `anon / user / admin` 开放查询。
+- 普通受邀登录用户（`user`）：可维护自己的 Songs、Practice 与私有文件，严格按 `user_id` 隔离，跨 owner 资源统一返回 `404`。
+- 管理员（`admin`）：可维护公开唱片/艺人/榜单档案及执行服务端单事务导入；不开放公开注册与 SMTP 自助找回密码，账号由服务端 CLI 管理。
+- 前端隐藏按钮只是体验层，真正权限必须由 Fastify 服务端鉴权与 SQL 条件保证，禁止只靠 UI 判断。
 
 ---
 
@@ -736,18 +706,18 @@ README.md
 
 触发切换时，不要继续开发新功能，而是先执行交接：
 
-1. 更新 `docs/PROJECT_STATUS.md`
+1. 覆写更新 `docs/PROJECT_STATUS.md`（保持精简当前快照，不无限追加）
    - 当前完成了什么
    - 当前分支状态
    - 当前风险
    - 当前验证结果
 
-2. 更新 `docs/NEXT_TASKS.md`
+2. 覆写更新 `docs/NEXT_TASKS.md`（保持精简任务清单，不无限追加）
    - 标记已完成任务
    - 写明下一个推荐任务
    - 写明只需要读取哪些文件
 
-3. 如有必要，创建或更新 `docs/SESSION_HANDOFF.md`
+3. 覆写更新 `docs/SESSION_HANDOFF.md`（仅保留最新一轮交接）
    内容包括：
    - 本轮完成内容
    - 修改文件列表

@@ -13,13 +13,27 @@ Private cloud-first music archive and practice tracking app.
 ## Local Setup
 
 1. Copy `.env.example` to `.env.local`.
-2. Fill `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+2. Fill `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and the local `ROCKROLL_DATABASE_URL`.
 3. Keep `VITE_ENABLE_DEMO_MODE=false` for real Supabase testing.
 4. Optional: fill `VITE_TEST_LOGIN_EMAIL` with a Supabase Auth test user email to show a quick-fill login button.
 5. Run `npm install`.
-6. Run `npm run dev`.
+6. Run `npm run server:dev` for the self-hosted API.
+7. Run `npm run dev` in another terminal for the web app.
 
 Secrets must stay in local environment files and must not be committed.
+
+## Backend API
+
+RockRoll API runs as a separate Fastify process. It serves health/session checks, public artists and albums, and album collections with style filtering and ranked pagination. Apply the registered database migrations before serving these routes. Artist and album editing and formal catalog imports are paused during the cutover. Other features continue using their current services.
+
+```powershell
+npm run server:dev
+npm run server:test
+npm run server:build
+npm run server:start
+```
+
+The default address is `http://127.0.0.1:8787`; `GET /health` returns the current API status. Vite proxies `/api` to that address by default; set `VITE_ROCKROLL_API_PROXY_TARGET` only when the local API uses another origin. See `docs/BACKEND_PLAN.md` for the migration and permission boundaries.
 
 ## Test Login
 
