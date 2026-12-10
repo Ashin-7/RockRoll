@@ -1,54 +1,37 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { renderWithI18n } from '../../test/render';
+
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { dataResponse } from '../../test/apiResponses';
 import { AlbumDetailPage } from './AlbumDetailPage';
-import { AlbumDetail } from './album.types';
 
-const album: AlbumDetail = {
-  id: 'album-1',
-  title: 'Axis: Bold as Love',
-  artistId: 'artist-1',
-  artistName: 'Jimi Hendrix',
-  releaseYear: 1967,
-  albumType: 'album',
-  notes: 'Second studio album.',
-};
+const record = { id: 'record', title: '唱片标题', artistId: 'artist', artistName: '艺人', releaseYear: 1984, coverUrl: '',
+  albumType: 'album', styles: ['Jazz'], rankings: [{ collectionId: 'one', collectionTitle: '年度精选', rank: 3, reviewNote: '中文乐评。' }] };
 
-describe('AlbumDetailPage', () => {
-  it('loads and renders an album detail in the dossier pattern', async () => {
-    const { container } = renderWithI18n(
-      <AlbumDetailPage albumId="album-1" onLoadAlbum={vi.fn().mockResolvedValue(album)} />,
-    );
+it('shows public rankings and asks guests to log in for practice', async () => {
+  const requests = vi.fn(async () => dataResponse(record));
+  vi.stubGlobal('fetch', requests);
+  render(<AlbumDetailPage albumId="record" session={null} />);
+  expect(await screen.findByText('中文乐评。')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '年度精选' })).toHaveAttribute('href', '#archive/one');
+  expect(screen.getByRole('link', { name: '艺人' })).toHaveAttribute('href', '#artist/artist');
+  expect(screen.getByRole('link', { name: '登录' })).toHaveAttribute('href', '#auth');
+  expect(requests).toHaveBeenCalledTimes(1);
+});
 
-    expect(screen.getByText('Loading album detail...')).toBeInTheDocument();
-    expect(await screen.findByText('Axis: Bold as Love')).toBeInTheDocument();
-    expect(container.querySelector('header.album-detail-hero.ui-panel--hero')).toBeInTheDocument();
-    expect(container.querySelector('.album-detail-hero__folio')).toHaveTextContent('Album');
-    expect(screen.getByRole('heading', { level: 1, name: 'Axis: Bold as Love' })).toBeInTheDocument();
-    expect(screen.getAllByText('Jimi Hendrix').length).toBeGreaterThan(0);
-    expect(screen.getByText('1967')).toBeInTheDocument();
-    expect(container.querySelectorAll('.album-detail-grid dt')).toHaveLength(3);
-    expect(screen.getByText('Second studio album.')).toBeInTheDocument();
-    expect(screen.getByText('Album type')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Archive notes' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Related' })).toBeInTheDocument();
-    expect(container.querySelectorAll('section.album-detail-panel.ui-panel--card')).toHaveLength(2);
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Archive notes' }).closest('.ui-section-heading'),
-    ).toHaveClass('album-detail-panel__heading');
-    expect(screen.getByRole('heading', { level: 2, name: 'Related' }).closest('.ui-section-heading')).toHaveClass(
-      'album-detail-panel__heading',
-    );
-    expect(screen.getByText('Songs, media links, archive collections, and artist relationships will collect here as the MVP grows.')).toBeInTheDocument();
+it('loads owner-scoped details and creates a practice song linked to the album', async () => {
+  const requests = vi.fn(async (path: string) => {
+    if (path.startsWith('/api/albums/')) return dataResponse(record);
+    if (path.startsWith('/api/practice/summary')) return dataResponse({ weekMinutes: 10, totalMinutes: 45 });
+    return dataResponse([]);
   });
-
-  it('shows the migration notice and read-only album details', async () => {
-    renderWithI18n(<AlbumDetailPage albumId="album-1" onLoadAlbum={vi.fn().mockResolvedValue(album)} />);
-
-    expect(await screen.findByText('Axis: Bold as Love')).toBeInTheDocument();
-    expect(screen.getByText('Albums are read-only during migration.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit album' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete album' })).not.toBeInTheDocument();
-  });
-
+  vi.stubGlobal('fetch', requests);
+  render(<AlbumDetailPage albumId="record" session={{ id: 'owner', email: '', displayName: null, role: 'user' }} />);
+  expect(await screen.findByText('10 分钟')).toBeInTheDocument();
+  expect(requests).toHaveBeenCalledWith('/api/files?entityType=album&entityId=record', expect.any(Object));
+  await userEvent.click(screen.getByRole('button', { name: '+ 加入练琴曲目' }));
+  expect(await screen.findByRole('button', { name: '已加入曲目' })).toBeDisabled();
+  expect(requests).toHaveBeenCalledWith('/api/songs', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ title: '唱片标题', albumId: 'record', status: 'planned' }),
+  }));
 });

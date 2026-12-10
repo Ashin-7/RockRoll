@@ -11,9 +11,9 @@ import {
   Textarea,
 } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
-import { MessageKey } from '../../i18n/messages';
+import { SongPracticeLinks } from './SongPracticeLinks';
 import { deleteSong, getSongById, updateSong } from './songs.service';
-import { SongDetail, SongStatus, UpdateSongInput } from './song.types';
+import { SongDetail, StoredSongStatus, UpdateSongInput, songStatuses, songStatusMessageKeys } from './song.types';
 import './SongDetailPage.css';
 
 interface SongDetailPageProps {
@@ -22,15 +22,6 @@ interface SongDetailPageProps {
   onUpdateSong?: (songId: string, input: UpdateSongInput) => Promise<void>;
   songId: string | null;
 }
-
-const songStatusMessageKeys: Record<SongStatus, MessageKey> = {
-  planned: 'songs.status.planned',
-  learning: 'songs.status.learning',
-  polishing: 'songs.status.polishing',
-  archived: 'songs.status.archived',
-};
-
-const songStatuses: SongStatus[] = ['planned', 'learning', 'polishing', 'archived'];
 
 export function SongDetailPage({
   onDeleteSong = deleteSong,
@@ -46,7 +37,7 @@ export function SongDetailPage({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
-  const [status, setStatus] = useState<SongStatus>('planned');
+  const [status, setStatus] = useState<StoredSongStatus>('planned');
   const [difficulty, setDifficulty] = useState('');
   const [releaseYear, setReleaseYear] = useState('');
   const [bpm, setBpm] = useState('');
@@ -114,7 +105,7 @@ export function SongDetailPage({
     try {
       await onUpdateSong(songId, {
         title,
-        status,
+        ...(status !== 'polishing' && status !== 'archived' && { status }),
         difficulty: difficulty ? Number(difficulty) : null,
         releaseYear: releaseYear ? Number(releaseYear) : null,
         bpm: bpm ? Number(bpm) : null,
@@ -130,7 +121,7 @@ export function SongDetailPage({
   }
 
   async function handleDeleteSong() {
-    if (!songId || !window.confirm('Delete this song? Practice sessions will stay in history.')) {
+    if (!songId || !window.confirm('确定删除此曲目？练琴记录仍会保留。')) {
       return;
     }
 
@@ -158,7 +149,7 @@ export function SongDetailPage({
 
       {!isLoading && !error && !song ? <p className="song-detail-page__empty">{t('songDetail.notFound')}</p> : null}
 
-      {!isLoading && !error && song ? (
+      {!isLoading && song ? (
         <>
           <Panel as="header" className="song-detail-hero" variant="hero">
             <div className="song-detail-hero__copy">
@@ -168,7 +159,7 @@ export function SongDetailPage({
                 eyebrow={t('songDetail.eyebrow')}
                 title={song.title}
               />
-              <p>{song.artistName}</p>
+              <p>{song.artistName || t('songDetail.unknown')}</p>
             </div>
             <div className="song-detail-hero__actions">
               <span>{t(songStatusMessageKeys[song.status])}</span>
@@ -209,7 +200,7 @@ export function SongDetailPage({
                   <Select
                     id="song-detail-status"
                     onValueChange={setStatus}
-                    options={songStatuses.map((songStatus) => ({
+                    options={[...songStatuses, ...(status === 'polishing' || status === 'archived' ? [status] : [])].map((songStatus) => ({
                       label: t(songStatusMessageKeys[songStatus]),
                       value: songStatus,
                     }))}
@@ -251,6 +242,7 @@ export function SongDetailPage({
 
               <ActionBar className="song-detail-edit-form__actions">
                 <span>{isSaving ? t('songDetail.saving') : t('songDetail.unsavedHint')}</span>
+                <Button variant="ghost" disabled={isSaving} onClick={() => setIsEditing(false)}>取消</Button>
                 <Button disabled={isSaving} type="submit" variant="primary">
                   {t('songDetail.saveSong')}
                 </Button>
@@ -285,7 +277,7 @@ export function SongDetailPage({
               aria-label={t('songDetail.related')}
             >
               <SectionHeading as="h2" className="song-detail-panel__heading" title={t('songDetail.related')} />
-              <p>{t('songDetail.relatedHint')}</p>
+              <SongPracticeLinks songId={song.id} />
             </Panel>
           </section>
         </>

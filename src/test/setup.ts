@@ -1,8 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
 
-vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
-vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'public-anon-key');
+
 
 // jsdom 未实现 Radix Select 使用的 Pointer Capture 与滚动 API。
 if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.hasPointerCapture) {
@@ -16,6 +15,7 @@ if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.scrollIntoView)
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   if (typeof window !== 'undefined') {
     window.localStorage.clear();
   }

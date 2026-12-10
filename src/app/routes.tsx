@@ -1,62 +1,30 @@
-export type AppRoute =
-  | 'auth'
-  | 'backstage'
-  | 'songs'
-  | 'songDetail'
-  | 'albums'
-  | 'albumDetail'
-  | 'artistDetail'
-  | 'practice'
-  | 'archive'
-  | 'archiveDetail'
-  | 'inbox'
-  | 'library'
-  | 'toolbox';
 
-const routes: Record<string, AppRoute> = {
-  '#auth': 'auth',
-  '#backstage': 'backstage',
-  '#songs': 'songs',
-  '#albums': 'albums',
-  '#practice': 'practice',
-  '#archive': 'archive',
-  '#inbox': 'inbox',
-  '#library': 'library',
-  '#toolbox': 'toolbox',
-};
+export type AppRoute = 'auth' | 'albums' | 'albumDetail' | 'artists' | 'artistDetail' | 'practice' | 'songDetail' | 'toolbox';
+export type PracticeTab = 'songs' | 'practice' | 'library';
 
 export function getRouteForHash(hash: string): AppRoute {
-  if (hash.startsWith('#song/')) {
-    return 'songDetail';
-  }
-
-  if (hash.startsWith('#album/')) {
-    return 'albumDetail';
-  }
-
-  if (hash.startsWith('#archive/')) {
-    return 'archiveDetail';
-  }
-
-  if (hash.startsWith('#artist/')) {
-    return 'artistDetail';
-  }
-
-  return routes[hash] ?? 'backstage';
+  if (/^#albums?\//.test(hash)) return 'albumDetail';
+  if (/^#artists?\//.test(hash)) return 'artistDetail';
+  if (/^#songs?\//.test(hash)) return 'songDetail';
+  if (hash === '#songs' || hash === '#library' || hash === '#practice') return 'practice';
+  if (hash === '#artists') return 'artists';
+  if (hash === '#auth') return 'auth';
+  if (hash === '#toolbox') return 'toolbox';
+  return 'albums';
 }
 
-export function getSongIdForHash(hash: string): string | null {
-  return hash.startsWith('#song/') ? decodeURIComponent(hash.slice('#song/'.length)) : null;
+export function getRouteId(hash: string): string | null {
+  const slash = hash.indexOf('/');
+  if (slash < 0) return null;
+  try {
+    return decodeURIComponent(hash.slice(slash + 1)) || null;
+  } catch {
+    return null;
+  }
 }
 
-export function getAlbumIdForHash(hash: string): string | null {
-  return hash.startsWith('#album/') ? decodeURIComponent(hash.slice('#album/'.length)) : null;
-}
-
-export function getArtistIdForHash(hash: string): string | null {
-  return hash.startsWith('#artist/') ? decodeURIComponent(hash.slice('#artist/'.length)) : null;
-}
-
-export function getArchiveIdForHash(hash: string): string | null {
-  return hash.startsWith('#archive/') ? decodeURIComponent(hash.slice('#archive/'.length)) : null;
+export function getPracticeTab(hash: string): PracticeTab {
+  if (hash === '#songs') return 'songs';
+  if (hash === '#library') return 'library';
+  return 'practice';
 }

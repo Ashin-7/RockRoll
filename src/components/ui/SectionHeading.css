@@ -18,11 +18,12 @@
 .ui-section-heading__text h6 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.8rem;
+  font-size: 1.15rem;
   line-height: 1.1;
-  text-transform: uppercase;
   color: var(--color-fg);
 }
+
+.ui-section-heading__text h1 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); }
 
 .ui-section-heading__action {
   flex: 0 0 auto;

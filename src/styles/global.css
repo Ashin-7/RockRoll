@@ -1,101 +1,54 @@
+
 @import './tokens.css';
 
-* {
-  box-sizing: border-box;
-}
-
+* { box-sizing: border-box; }
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
   color: var(--color-fg);
-  background:
-    radial-gradient(circle at 20% 0%, var(--color-accent-radial), transparent 32rem),
-    radial-gradient(circle at 80% 20%, var(--color-wine-radial), transparent 28rem),
-    var(--color-bg);
-  font-family: var(--font-body);
+  background: var(--color-bg);
+  font: 14px/1.5 var(--font-body);
+  font-variant-numeric: tabular-nums;
 }
-
-#root {
-  min-height: 100vh;
-}
-
-button,
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-
-.ui-button {
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, var(--c-wine-600), var(--c-wine-700));
-  color: var(--color-fg);
-  cursor: pointer;
-  font-weight: 700;
-  padding: 0.8rem 1.1rem;
-}
-
-.ui-input,
-.ui-textarea,
-.ui-select {
-  width: 100%;
-  border: 1px solid var(--color-border-accent);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-input);
-  color: var(--color-fg);
-  padding: 0.8rem 0.95rem;
-}
-
-/* Fallback for global bare inputs used in untransitioned components */
-input:not([type="checkbox"]):not([type="radio"]):not(.ui-input):not(.ui-searchable-dropdown input),
-textarea:not(.ui-textarea),
-select:not(.ui-select) {
-  width: 100%;
-  border: 1px solid var(--color-border-accent);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-input);
-  color: var(--color-fg);
-  padding: 0.8rem 0.95rem;
-}
-
-button:not(.ui-button):not(.ui-button-unstyled):not(.ui-select-trigger):not([class*="__language"]):not([class*="__account"]) {
-  /* Temporary shim to keep bare buttons styled until replaced by ui-button */
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, var(--c-wine-600), var(--c-wine-700));
-  color: var(--color-fg);
-  cursor: pointer;
-  font-weight: 700;
-  padding: 0.8rem 1.1rem;
-}
-
-label {
+#root { min-height: 100vh; }
+h1, h2, h3 { overflow-wrap: anywhere; }
+h1 { font: 700 clamp(1.55rem, 3vw, 2.35rem)/1.2 var(--font-display); margin: 0 0 .75rem; }
+h2 { font-size: 1.18rem; }
+h3 { font-size: 1rem; }
+button, input, textarea, select { font: inherit; color: inherit; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+a:hover { color: var(--color-accent); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+::selection { background: var(--color-accent-selection); }
+.error { color: var(--color-danger); }
+.muted, .breadcrumb { color: var(--color-fg-muted); }
+.review-text { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+.record-cover {
   display: block;
-  margin: var(--space-4) 0 var(--space-2);
-  color: var(--color-fg-muted);
-  font-size: 0.82rem;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background-color: var(--color-bg-panel-deep);
 }
+.record-cover--placeholder {
+  background: radial-gradient(circle, var(--color-accent) 2%, var(--color-bg-panel-elevated) 3% 12%, transparent 13%),
+    repeating-radial-gradient(circle at center, #27272a 0 2px, #303034 3px 4px);
+}
+.pagination { display: flex; align-items: center; justify-content: center; gap: .8rem; margin-top: 1.25rem; }
+.artist-search { display: flex; gap: .55rem; width: min(420px, 100%); }
+.artist-search .ui-button { white-space: nowrap; }
+.artist-index { list-style: none; padding: 0; }
+.artist-index a { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .6rem .5rem; border-bottom: 1px solid var(--color-border); text-decoration: none; overflow-wrap: anywhere; }
+.artist-index a:hover { background: var(--color-accent-soft); }
+.artist-catalog .breadcrumb { margin-bottom: 1rem; }
+.practice-tabs { display: flex; gap: .85rem; border-bottom: 1px solid var(--color-border); margin: 0 auto 1rem; max-width: 1080px; }
+.practice-tabs a { padding: .4rem .2rem; border-bottom: 2px solid transparent; text-decoration: none; }
+.practice-tabs a[aria-current] { border-color: var(--color-accent); color: var(--color-accent); }
+.practice-gate { max-width: 500px; margin: 2rem auto; padding: 1.2rem; border: 1px solid var(--color-border); background: var(--color-bg-panel); border-radius: var(--radius-sm); }
 
-a {
-  color: inherit;
-}
-
-.eyebrow {
-  color: var(--color-accent);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-::selection {
-  background: var(--color-accent-selection);
-}
+.eyebrow { color: var(--color-fg-muted); font-size: .8rem; }

@@ -86,7 +86,7 @@
   overflow: hidden;
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
-  background: var(--editorial-paper, var(--color-bg-panel-elevated));
+  background: var(--color-bg-panel-elevated);
   color: var(--control-fg);
   box-shadow: var(--shadow-md);
 }

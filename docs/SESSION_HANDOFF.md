@@ -4,26 +4,34 @@
 
 ## 本轮完成内容
 
-1. **Step 2.1 & Step 2.2 全部自建后端 API 收口完毕（Codex 开发 + Antigravity Review + 实测验收）**
-   - **公开搜索与详情聚合**：`GET /api/search`（中英子串全库检索）、`GET /api/albums/collections`（单次聚合 `albumCount`，ECS 实测从 880ms 优化至 33ms）、`GET /api/albums/:id`（封面/曲风/多榜单排名与乐评）、`GET /api/artists`（搜索/分页/单次聚合 `albumCount`）、`GET /api/artists/:artistId`（关联公开专辑）。
-   - **管理员公开目录维护（12 条 `requireAdmin` 接口）**：`/api/admin/artists`、`/api/admin/albums`、`/api/admin/collections`、`/api/admin/collections/:id/items`（含行锁、复合外键 owner 继承、`updated_at = now()`、`http(s)` URL 协议校验、`sourceUrl: null` 归一化）。
-   - **个人练琴与真实文件（严格 `requireAuthenticated` + owner 隔离）**：`/api/songs`、`/api/practice`、`/api/practice/summary`、`/api/files`（50 MiB 零依赖二进制上传、`ROCKROLL_FILES_DIR` 防穿越落盘、流式预览与 `Range 206` 拖放播放、`?download=1` 下载、多关联幂等与事务失败孤儿清理）。
-2. **线上状态（香港 ECS `47.86.226.151`）**
-   - 已部署 `3cf7bec`，505 榜单 / 15,862 专辑 / 11,640 艺人全量入库，站长账号设密完成，每周自动同步与每日备份已启用。本轮 Step 2.1 + 2.2 后端新增改动待用户确认提交推送后一并滚动更新至 ECS。
+1. **完成第 3 棒（Step 2.3 前端切源清场 + Step 3.1–3.3 双主题 UI 与产品闭环）全量代码审查与收口**：
+   - 核对全部前端页面/服务与自建 Fastify `/api/*` 接口契约（认证、搜索、505 榜单目录/详情、专辑多榜单聚合、艺人分页/详情、曲目、练琴记录/统计、真实文件上传/流式预览/下载、站长 Anontraveler 同步），字段与路由完全对齐。
+   - 修复 [LibraryPage.tsx](file:///e:/Code/RcokRoll/src/features/library/LibraryPage.tsx) 文件上传表单依赖 `FormData` + 原生 `required` 在 `jsdom` 测例下触发失败的问题，改为显式 `selectedFile` 状态与内联中文校验。
+   - 卸载 `@supabase/supabase-js`（更新 `package.json` / `package-lock.json`），清理 `.env.example` 中已废弃的 `VITE_SUPABASE_*` / `VITE_ENABLE_DEMO_MODE` 配置项，确认 `src/`、`server/`、`package.json` 零 Supabase 与 Demo Mode 残留。
+   - 同步更新 `docs/PROJECT_STATUS.md`、`docs/NEXT_TASKS.md`、`docs/SESSION_HANDOFF.md`。
 
-## 验证结果（Node v20.20.2）
+## 修改文件（当前工作区未提交改动）
 
-- `npm run server:test`：14 个测试文件、**190 项测试全部通过**（3 项真实 PG 条件集成测试因本地未配置 `ROCKROLL_ALBUM_TEST_DATABASE_URL` 跳过）。
-- `npm run server:build`：TypeScript 编译通过（0 错误）。
-- 全部改动保持未提交状态，未执行任何未授权 Git 提交或推送。
+- 依赖与环境模板：`package.json`、`package-lock.json`、`.env.example`
+- 入口与基础样式：`index.html`、`src/main.tsx`、`src/App.tsx`、`src/styles/tokens.css`、`src/styles/global.css`、`src/config/env.ts`、`src/lib/api.ts`、`src/lib/useApiData.ts`
+- 路由与顶栏：`src/app/routes.tsx`、`src/app/shell/AppShell.tsx`、`src/app/shell/GlobalSearch.tsx` 及对应 CSS/测试
+- 公共控件：`src/components/ui/AlbumCover.tsx`、`src/components/ui/Pagination.tsx`、`src/components/ui/FormControls.tsx` 及基础 CSS
+- 业务模块：`src/features/albums/*`、`src/features/artists/*`、`src/features/auth/*`、`src/features/songs/*`、`src/features/practice/*`、`src/features/library/*`、`src/features/toolbox/ToolboxPage.css`
+- 清理删除：`src/lib/supabase.ts`、`src/features/archive/*`、`src/features/backstage/*`、`src/features/inbox/*`、所有 `*.mock.ts`
+- 文档：`docs/PROJECT_STATUS.md`、`docs/NEXT_TASKS.md`、`docs/SESSION_HANDOFF.md`
 
-## 下一阶段入口（前端全量切源 + 双主题 UI 落地）
+## 验证命令与结果（Node v20.20.2）
 
-1. 先按需提交并推送本轮 Step 2.1 + 2.2 后端代码（并可顺手滚动更新香港 ECS）。
-2. 进入 **Step 2.3 + Step 3**：
-   - （可选先用 Nano Banana 生成「练琴房 / 艺人页」参考稿及 6–8 张复古黑胶缺图占位图 + 空态线条小插画）；
-   - 将前端登录、榜单/专辑、艺人、全局搜索、练琴房（曲目/练习/真实文件预览播放）全量切到自建 `/api/*`，彻底卸载 `@supabase/supabase-js` 与 Demo Mode；
-   - 按 `docs/DECISIONS.md` 决策 11 落地「纸质独立唱片志浅色默认 + 顶栏一键切换深炭黑胶暗色」双主题 UI，并将 `toolbox` 改为 `React.lazy` 懒加载移出主导航。
+- `git diff --check`：通过（0 异常）。
+- `npm test -- --run`：**47 passed | 1 skipped（48 files）**，**358 passed | 3 skipped（361 tests）**，全部通过。
+- `npm run build`：`tsc -b && vite build` 通过（342ms），主 JS 包 **`295.12 kB`**（gzip `92.63 kB`），主 CSS **`24.28 kB`**，`ToolboxPage`（`48.07 kB`）与 `pdf`（`330.02 kB`）独立懒加载。
+- `npm run server:build`：`tsc -p server/tsconfig.json` 通过（0 错误）。
+- 全仓扫描 `@supabase|VITE_SUPABASE|VITE_ENABLE_DEMO_MODE|demoSession`：0 命中。
+- **未执行任何 Git 提交、推送或服务器部署**。
+
+## 未完成事项
+
+- **Step 3.4**：待用户确认后提交推送当前前端与依赖改动，滚动更新香港 ECS `47.86.226.151`，并在真实桌面浏览器中进行浅/深双主题视觉与核心业务流实测验收。
 
 ## 下一轮推荐提示词
 
@@ -34,12 +42,10 @@
 - docs/PROJECT_STATUS.md
 - docs/NEXT_TASKS.md
 - docs/SESSION_HANDOFF.md
-- docs/DECISIONS.md
-- docs/PERMISSIONS.md
-- src/
 
-后端 Step 2.1 & 2.2 已全部收口验收（190 passed）。本轮推进 Step 2.3（前端全量切到自建 /api/* 并彻底移除 Supabase 与 Demo Mode）与 Step 3（按 docs/DECISIONS.md 决策 11 落地纸质独立唱片志浅色默认 + 顶栏一键切换深炭黑胶暗色 UI、505 榜单左侧目录、封面网格/乐评清单双视图、专辑多榜单乐评与练琴联动，及 toolbox 懒加载隔离）。
-不要扫描无关目录。
-不要做未授权的 Git 提交或推送。
+当前 Step 2.3 + Step 3.1–3.3 前端已审查验收通过（358 passed，主包 295 kB），待执行 Step 3.4：提交推送并滚动部署香港 ECS（47.86.226.151），随后用浏览器打开线上页面实测浅/深双主题视觉与核心交互，如有细节瑕疵再做小步微调。
+不要扫描整个仓库。
+不要运行 npm install。
+不要做架构重构。
 完成后中文总结。
 ```

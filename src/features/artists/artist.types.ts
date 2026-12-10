@@ -1,3 +1,6 @@
+
+import type { AlbumCoverSummary } from '../albums/album.types';
+
 export interface ArtistSummary {
   id: string;
   name: string;
@@ -5,17 +8,9 @@ export interface ArtistSummary {
   beginYear: number | null;
   endYear: number | null;
   notes: string;
+  albumCount: number;
 }
 
-export type ArtistDetail = ArtistSummary;
-
-export interface CreateArtistInput {
-  name: string;
-  country: string | null;
-  beginYear: number | null;
-  notes: string;
-}
-
-export interface UpdateArtistInput extends CreateArtistInput {
-  endYear: number | null;
+export interface ArtistDetail extends Omit<ArtistSummary, 'albumCount'> {
+  albums: AlbumCoverSummary[];
 }

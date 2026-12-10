@@ -1,121 +1,53 @@
+
+import type { ReactNode } from 'react';
+import { Button } from '../../components/ui';
+import type { Theme } from '../../config/env';
+import type { AuthSession } from '../../features/auth/auth.service';
+import type { AppRoute } from '../routes';
+import { GlobalSearch } from './GlobalSearch';
 import './AppShell.css';
-import { useEffect, useRef } from 'react';
-import { useI18n } from '../../i18n/I18nProvider';
-import { MessageKey } from '../../i18n/messages';
 
 interface AppShellProps {
-  accountName?: string;
-  children: React.ReactNode;
-  currentHash?: string;
-  isSignedIn?: boolean;
-  onSignOut?: () => void | Promise<void>;
+  route: AppRoute;
+  hash: string;
+  session: AuthSession | null | undefined;
+  theme: Theme;
+  signingOut: boolean;
+  onToggleTheme: () => void;
+  onSignOut: () => void;
+  children: ReactNode;
 }
 
-const navItems: Array<{ href: string; labelKey: MessageKey }> = [
-  { href: '#backstage', labelKey: 'nav.backstage' },
-  { href: '#songs', labelKey: 'nav.songs' },
-  { href: '#practice', labelKey: 'nav.practice' },
-  { href: '#archive', labelKey: 'nav.archive' },
-  { href: '#library', labelKey: 'nav.library' },
-  { href: '#toolbox', labelKey: 'nav.toolbox' },
-];
-
-export function AppShell({
-  accountName,
-  children,
-  currentHash = window.location.hash,
-  isSignedIn = false,
-  onSignOut,
-}: AppShellProps) {
-  const { locale, setLocale, t } = useI18n();
-  const activeNavItemRef = useRef<HTMLAnchorElement>(null);
-  const displayName = accountName ?? t('auth.guest');
-  const isLibraryRoute = currentHash === '#albums' || currentHash.startsWith('#album/');
-  const isSongsRoute = currentHash === '#songs' || currentHash.startsWith('#song/');
-  const isEditorial =
-    currentHash === '#backstage' ||
-    isLibraryRoute ||
-    isSongsRoute ||
-    currentHash.startsWith('#artist/') ||
-    currentHash === '#auth' ||
-    currentHash === '#toolbox' ||
-    currentHash === '#library' ||
-    currentHash === '#practice' ||
-    currentHash === '#archive' ||
-    currentHash.startsWith('#archive/');
-
-  function isActiveNavItem(href: string) {
-    if (href === '#library' && isLibraryRoute) {
-      return true;
-    }
-
-    if (href === '#songs' && isSongsRoute) {
-      return true;
-    }
-
-    return currentHash === href;
-  }
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 900px)').matches) {
-      return;
-    }
-
-    activeNavItemRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [currentHash]);
+export function AppShell({ route, hash, session, theme, signingOut, onToggleTheme, onSignOut, children }: AppShellProps) {
+  const themeLabel = theme === 'light' ? '切换深色主题' : '切换浅色主题';
 
   return (
-    <div className={`app-shell${isEditorial ? ' app-shell--editorial' : ''}`}>
-      <header className="app-shell__header" data-layout="top">
-        <a className="app-shell__brand" href="#backstage" aria-label="RockRoll">
-          <svg className="app-shell__brand-mark" viewBox="0 0 24 32" aria-hidden="true">
-            <path d="M10.2 1 2 17h7l-2.1 14L22 11h-8l4-10h-7.8Z" fill="currentColor" />
-          </svg>
-          <span>
-            RockRoll
-            <small>{t('nav.privateRoom')}</small>
-          </span>
-        </a>
-        <nav aria-label={t('nav.primary')} className="app-shell__nav">
-          {navItems.map((item) => {
-            const isActive = isActiveNavItem(item.href);
-
-            return (
-              <a
-                aria-current={isActive ? 'page' : undefined}
-                className={isActive ? 'is-active' : undefined}
-                href={item.href}
-                key={item.href}
-                ref={isActive ? activeNavItemRef : undefined}
-              >
-                {t(item.labelKey)}
-              </a>
-            );
-          })}
-        </nav>
-        <div className="app-shell__account" data-testid="account-menu">
-          {isSignedIn ? (
-            <>
-              <span className="app-shell__account-name">{displayName}</span>
-              <div className="app-shell__account-actions" aria-label={t('auth.signedIn')}>
-              <button type="button" onClick={onSignOut}>
-                {t('auth.signOut')}
-              </button>
-              </div>
-            </>
-          ) : (
-            <a className="app-shell__account-name" href="#auth">{displayName}</a>
-          )}
+    <>
+      <header className="site-header">
+        <div className="site-header__inner">
+          <a className="site-wordmark" href="#albums">RockRoll</a>
+          <nav className="site-nav" aria-label="主导航">
+            <a href="#albums" aria-current={route === 'albums' || route === 'albumDetail' ? 'page' : undefined}>榜单</a>
+            <a href="#artists" aria-current={route === 'artists' || route === 'artistDetail' ? 'page' : undefined}>艺人</a>
+            {session && <a href="#practice" aria-current={route === 'practice' || route === 'songDetail' ? 'page' : undefined}>练琴房</a>}
+          </nav>
+          <div className="site-tools">
+            <GlobalSearch key={hash} />
+            <Button className="theme-toggle" variant="ghost" aria-label={themeLabel} title={themeLabel}
+              aria-pressed={theme === 'dark'} onClick={onToggleTheme}>{theme === 'light' ? '深色' : '浅色'}</Button>
+            {session ? (
+              <details className="site-account">
+                <summary aria-label="账号">{session.displayName || '账号'}</summary>
+                <div className="site-account__menu">
+                  <span>{session.email}</span>
+                  <Button variant="secondary" disabled={signingOut} onClick={onSignOut}>{signingOut ? '退出中…' : '退出登录'}</Button>
+                </div>
+              </details>
+            ) : session === null && <a className="site-login" href="#auth">登录</a>}
+          </div>
         </div>
-        <button
-          className="app-shell__language"
-          type="button"
-          onClick={() => setLocale(locale === 'en' ? 'zh-CN' : 'en')}
-        >
-          {t('common.languageToggle')}
-        </button>
       </header>
-      <main className="app-shell__main">{children}</main>
-    </div>
+      <main className="site-main">{children}</main>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { Button } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
 import { SongSummary } from '../songs/song.types';
 import { createPracticeSession } from './practice.service';
@@ -8,10 +9,13 @@ interface PracticeSessionFormProps {
   initialValues?: PracticeSessionInput;
   onSave?: (input: PracticeSessionInput) => Promise<void>;
   songs?: SongSummary[];
+  busy?: boolean;
+  onCancel?: () => void;
 }
 
-export function PracticeSessionForm({ initialValues, onSave = createPracticeSession, songs = [] }: PracticeSessionFormProps) {
+export function PracticeSessionForm({ initialValues, onSave = createPracticeSession, songs = [], busy = false, onCancel }: PracticeSessionFormProps) {
   const { t } = useI18n();
+  const [practicedOn, setPracticedOn] = useState(initialValues?.practicedOn ?? '');
   const [songId, setSongId] = useState(initialValues?.songId ?? '');
   const [durationMinutes, setDurationMinutes] = useState(
     initialValues ? String(initialValues.durationMinutes) : '',
@@ -30,6 +34,7 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
   const [reflection, setReflection] = useState(initialValues?.reflection ?? '');
 
   useEffect(() => {
+    setPracticedOn(initialValues?.practicedOn ?? '');
     setSongId(initialValues?.songId ?? '');
     setDurationMinutes(initialValues ? String(initialValues.durationMinutes) : '');
     setGoalDurationMinutes(initialValues?.goalDurationMinutes ? String(initialValues.goalDurationMinutes) : '');
@@ -66,6 +71,7 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
 
     await onSave({
       songId: songId || null,
+      ...(practicedOn && { practicedOn }),
       durationMinutes: Number(durationMinutes),
       goalDurationMinutes: goalDurationMinutes ? Number(goalDurationMinutes) : null,
       completionPercent: completionPercent ? Number(completionPercent) : null,
@@ -100,6 +106,11 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
       <section className="practice-session-form__section practice-session-form__section--grid">
         <h3>{t('practiceHistory.formTempoSection')}</h3>
         <div className="practice-session-form__field">
+          <label htmlFor="practicedOn">{t('practice.date')}</label>
+          <input className="ui-input" id="practicedOn" type="date" value={practicedOn}
+            onChange={event => setPracticedOn(event.target.value)} />
+        </div>
+        <div className="practice-session-form__field">
           <label htmlFor="durationMinutes">{t('practice.duration')}</label>
           <div className="practice-number-field">
             <input
@@ -107,6 +118,7 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
               id="durationMinutes"
               type="number"
               min="1"
+              max="1440"
               value={durationMinutes}
               onChange={(event) => setDurationMinutes(event.target.value)}
               required
@@ -124,7 +136,7 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
                 className="ui-button-unstyled"
                 type="button"
                 aria-label={t('practice.increaseDuration')}
-                onClick={() => adjustNumberValue(durationMinutes, setDurationMinutes, 1)}
+                onClick={() => adjustNumberValue(durationMinutes, setDurationMinutes, 1, 1, 1440)}
               >
                 +
               </button>
@@ -265,8 +277,8 @@ export function PracticeSessionForm({ initialValues, onSave = createPracticeSess
       </section>
 
       <div className="practice-session-form__actions">
-        <span>{t('practiceHistory.formSaveHint')}</span>
-        <button className="ui-button-unstyled" type="submit">{t('practice.save')}</button>
+        {onCancel && <Button variant="ghost" disabled={busy} onClick={onCancel}>取消</Button>}
+        <Button variant="primary" type="submit" disabled={busy}>{busy ? '保存中…' : t('practice.save')}</Button>
       </div>
     </form>
   );

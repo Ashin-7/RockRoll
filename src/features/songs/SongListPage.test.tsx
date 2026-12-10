@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../../test/render';
@@ -21,9 +21,9 @@ describe('SongListPage', () => {
 
     expect(screen.getByText('Loading songs...')).toBeInTheDocument();
     expect(await screen.findByText('Little Wing')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Little Wing' })).toHaveAttribute('href', '#song/song-1');
+    expect(screen.getByRole('link', { name: 'Little Wing' })).toHaveAttribute('href', '#songs/song-1');
     expect(screen.getByText('Unknown artist')).toBeInTheDocument();
-    expect(screen.getAllByText('Learning')).toHaveLength(2);
+    expect(within(screen.getByRole('list', { name: 'Songs' })).getByText('Learning')).toBeInTheDocument();
   });
 
   it('renders the song board with the shared card panel', () => {
@@ -78,7 +78,7 @@ describe('SongListPage', () => {
 
     await user.type(await screen.findByLabelText('Title'), 'Little Wing');
     await user.click(screen.getByRole('combobox', { name: 'Status' }));
-    await user.click(screen.getByRole('option', { name: 'Learning' }));
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Learning' }));
     await user.click(screen.getByRole('combobox', { name: 'Difficulty' }));
     await user.click(screen.getByRole('option', { name: '4' }));
     await user.click(screen.getByRole('button', { name: 'Add song' }));

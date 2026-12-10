@@ -1,18 +1,18 @@
+
 export type AlbumType = 'album' | 'ep' | 'live' | 'compilation';
 
-export interface AlbumSummary {
+export interface AlbumCoverSummary {
   id: string;
   title: string;
-  artistName: string;
   releaseYear: number | null;
   albumType: AlbumType;
-  notes: string;
-}
-
-export interface AlbumCollectionAlbumSummary extends AlbumSummary {
-  rank: number | null;
   coverUrl: string;
   styles: string[];
+}
+
+export interface AlbumCollectionAlbumSummary extends AlbumCoverSummary {
+  artistName: string;
+  rank: number | null;
   reviewNote: string;
 }
 
@@ -22,30 +22,18 @@ export interface AlbumCollectionOption {
   source: string;
   sourceUrl: string;
   description: string;
+  albumCount: number;
 }
 
-export interface AlbumCollectionSummary extends AlbumCollectionOption {
+export interface AlbumCollectionSummary extends Omit<AlbumCollectionOption, 'albumCount'> {
   albums: AlbumCollectionAlbumSummary[];
-  totalAlbumCount?: number;
-  availableStyles?: string[];
+  totalAlbumCount: number;
+  availableStyles: string[];
 }
 
-export interface AlbumCollectionPageInput {
-  pageIndex: number;
-  pageSize: number;
-  style?: string;
-}
-
-export interface AlbumDetail extends AlbumSummary {
+export interface AlbumDetail extends AlbumCoverSummary {
   artistId: string | null;
-}
-
-export interface CreateAlbumInput {
-  title: string;
-  artistId: string | null;
-  releaseYear: number | null;
-  albumType: AlbumType;
+  artistName: string;
   notes: string;
+  rankings: { collectionId: string; collectionTitle: string; rank: number | null; reviewNote: string }[];
 }
-
-export type UpdateAlbumInput = CreateAlbumInput;

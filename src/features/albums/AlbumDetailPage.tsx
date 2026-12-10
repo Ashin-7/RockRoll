@@ -1,133 +1,84 @@
-import { useEffect, useState } from 'react';
-import { Panel, SectionHeading } from '../../components/ui';
-import { useI18n } from '../../i18n/I18nProvider';
-import type { AlbumDetail, AlbumType } from './album.types';
+
+import { useCallback, useState } from 'react';
+import { AlbumCover } from '../../components/ui/AlbumCover';
+import { useApiData } from '../../lib/useApiData';
+import type { AuthSession } from '../auth/auth.service';
+import { fileContentUrl, listFiles } from '../library/media.service';
+import { getPracticeSummary } from '../practice/practice.service';
+import { listSongs } from '../songs/songs.service';
+import { formatRank, StyleTags } from './AlbumCards';
 import { getAlbumById } from './albums.service';
+import { QuickPracticeSong } from './QuickPracticeSong';
 import './AlbumDetailPage.css';
 
-interface AlbumDetailPageProps {
-  albumId: string | null;
-  onLoadAlbum?: (albumId: string) => Promise<AlbumDetail | null>;
+const albumTypes = { album: '专辑', ep: 'EP', live: '现场', compilation: '合辑' };
+
+function AlbumPractice({ albumId, revision }: { albumId: string; revision: number }) {
+  const load = useCallback(() => Promise.all([
+    listSongs({ albumId }),
+    getPracticeSummary(albumId),
+    listFiles({ entityType: 'album', entityId: albumId }),
+  ]), [albumId, revision]);
+  const { data, loading, error } = useApiData(load);
+
+  if (loading) return <p role="status">正在加载练琴关联…</p>;
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!data) return null;
+  const [songs, summary, files] = data;
+  return <>
+    <dl className="album-practice-stats">
+      <div><dt>本周</dt><dd>{summary.weekMinutes} 分钟</dd></div>
+      <div><dt>累计</dt><dd>{summary.totalMinutes} 分钟</dd></div>
+    </dl>
+    <h3>关联曲目</h3>
+    {songs.length ? <ul>{songs.map(song => <li key={song.id}><a href={'#songs/' + encodeURIComponent(song.id)}>{song.title}</a></li>)}</ul>
+      : <p className="muted">暂无关联曲目。</p>}
+    <h3>关联附件</h3>
+    {files.length ? <ul>{files.map(file => <li key={file.id}><a href={fileContentUrl(file.id, true)}>{file.fileName}</a></li>)}</ul>
+      : <p className="muted">暂无关联附件。</p>}
+  </>;
 }
 
-const albumTypeMessageKeys: Record<AlbumType, 'albums.type.album' | 'albums.type.ep' | 'albums.type.live' | 'albums.type.compilation'> = {
-  album: 'albums.type.album',
-  ep: 'albums.type.ep',
-  live: 'albums.type.live',
-  compilation: 'albums.type.compilation',
-};
+export function AlbumDetailPage({ albumId, session }: { albumId: string | null; session: AuthSession | null }) {
+  const [revision, setRevision] = useState(0);
+  const load = useCallback(() => albumId ? getAlbumById(albumId) : Promise.resolve(null), [albumId]);
+  const { data: album, loading, error } = useApiData(load);
 
-export function AlbumDetailPage({
-  albumId,
-  onLoadAlbum = getAlbumById,
-}: AlbumDetailPageProps) {
-  const { t } = useI18n();
-  const [album, setAlbum] = useState<AlbumDetail | null>(null);
-  const [isLoading, setIsLoading] = useState(Boolean(albumId));
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!albumId) {
-      setAlbum(null);
-      setIsLoading(false);
-      setError('');
-      return;
-    }
-
-    const currentAlbumId = albumId;
-    let isMounted = true;
-
-    async function load() {
-      setIsLoading(true);
-      setError('');
-
-      try {
-        const nextAlbum = await onLoadAlbum(currentAlbumId);
-        if (isMounted) {
-          setAlbum(nextAlbum);
-        }
-      } catch (caughtError) {
-        if (isMounted) {
-          setError(caughtError instanceof Error ? caughtError.message : t('albumDetail.loadError'));
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    load();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [albumId, onLoadAlbum, t]);
-
-  return (
-    <section className="album-detail-page">
-      <a className="album-detail-page__back" href="#albums">
-        {t('albumDetail.backToAlbums')}
-      </a>
-
-      {isLoading ? <p className="album-detail-page__loading">{t('albumDetail.loading')}</p> : null}
-      {error ? <p className="album-detail-page__error" role="alert">{error}</p> : null}
-
-      {!isLoading && !error && !album ? <p className="album-detail-page__empty">{t('albumDetail.notFound')}</p> : null}
-
-      {!isLoading && !error && album ? (
-        <>
-          <Panel as="header" className="album-detail-hero" variant="hero">
-            <div className="album-detail-hero__copy">
-              <SectionHeading
-                as="h1"
-                className="album-detail-hero__heading"
-                eyebrow={t('albumDetail.eyebrow')}
-                title={album.title}
-              />
-              <p>{album.artistName || t('albums.unknown')}</p>
-            </div>
-            <div className="album-detail-hero__actions">
-              <span className="album-detail-hero__folio">{t(albumTypeMessageKeys[album.albumType])}</span>
-              <span>{t('albums.writeFrozen')}</span>
-            </div>
-          </Panel>
-
-          <dl className="album-detail-grid">
+  return <article className="album-detail">
+    <nav className="breadcrumb" aria-label="面包屑"><a href="#albums">榜单</a>{album && <span> / {album.title}</span>}</nav>
+    {loading && <p role="status">正在加载专辑…</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {album === null && <p>找不到该专辑。</p>}
+    {album && <>
+      <header className="album-detail__head">
+        <AlbumCover url={album.coverUrl} />
+        <div>
+          <h1>{album.title}</h1>
+          <p>{album.artistId ? <a href={'#artist/' + encodeURIComponent(album.artistId)}>{album.artistName}</a> : '未知艺人'}</p>
+          <p className="muted">{[album.releaseYear, albumTypes[album.albumType]].filter(Boolean).join(' · ')}</p>
+          <StyleTags styles={album.styles} />
+          {album.notes && <details><summary>专辑简介</summary><p className="review-text">{album.notes}</p></details>}
+          {session && <QuickPracticeSong key={session.id} id={album.id} title={album.title} detail
+            onAdded={() => setRevision(value => value + 1)} />}
+        </div>
+      </header>
+      <div className="album-detail__columns">
+        <section>
+          <h2>入选榜单与乐评</h2>
+          {album.rankings.length === 0 && <p className="muted">暂无入选榜单。</p>}
+          {album.rankings.map((ranking, index) => <article className="album-ranking" key={ranking.collectionId + ':' + index}>
+            {ranking.rank != null && <span className="record-rank">#{formatRank(ranking.rank)}</span>}
             <div>
-              <dt>{t('albums.releaseYear')}</dt>
-              <dd>{album.releaseYear ?? t('albums.unknown')}</dd>
+              <h3><a href={'#archive/' + encodeURIComponent(ranking.collectionId)}>{ranking.collectionTitle}</a></h3>
+              {ranking.reviewNote && <p className="review-text">{ranking.reviewNote}</p>}
             </div>
-            <div>
-              <dt>{t('albumDetail.albumType')}</dt>
-              <dd>{t(albumTypeMessageKeys[album.albumType])}</dd>
-            </div>
-            <div>
-              <dt>{t('albums.columnArtist')}</dt>
-              <dd>{album.artistName || t('albums.unknown')}</dd>
-            </div>
-          </dl>
-
-          <div className="album-detail-panels">
-            <Panel as="section" className="album-detail-panel" variant="card">
-              <SectionHeading
-                as="h2"
-                className="album-detail-panel__heading"
-                title={t('albums.notesSection')}
-              />
-              <p>{album.notes || t('albums.noNotes')}</p>
-            </Panel>
-            <Panel as="section" className="album-detail-panel" variant="card">
-              <SectionHeading
-                as="h2"
-                className="album-detail-panel__heading"
-                title={t('albumDetail.relatedSection')}
-              />
-              <p>{t('albumDetail.relatedHint')}</p>
-            </Panel>
-          </div>
-        </>
-      ) : null}
-    </section>
-  );
+          </article>)}
+        </section>
+        <aside className="album-detail__practice">
+          <h2>我的练琴关联</h2>
+          {session ? <AlbumPractice key={session.id} albumId={album.id} revision={revision} /> : <p><a href="#auth">登录</a>后查看练琴曲目和附件。</p>}
+        </aside>
+      </div>
+    </>}
+  </article>;
 }

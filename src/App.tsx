@@ -1,105 +1,113 @@
-import { Fragment, useEffect, useState } from 'react';
+
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { getPracticeTab, getRouteForHash, getRouteId } from './app/routes';
 import { AppShell } from './app/shell/AppShell';
-import { getAlbumIdForHash, getArchiveIdForHash, getArtistIdForHash, getRouteForHash, getSongIdForHash } from './app/routes';
-import { ArchiveDetailPage } from './features/archive/ArchiveDetailPage';
-import { ArchivePage } from './features/archive/ArchivePage';
-import { AlbumDetailPage } from './features/albums/AlbumDetailPage';
+import { readTheme, themeStorageKey } from './config/env';
 import { AlbumListPage } from './features/albums/AlbumListPage';
+import { AlbumDetailPage } from './features/albums/AlbumDetailPage';
+import { ArtistListPage } from './features/artists/ArtistListPage';
 import { ArtistDetailPage } from './features/artists/ArtistDetailPage';
 import { AuthPage } from './features/auth/AuthPage';
-import { AuthSession, getCurrentSession, onAuthStateChange, signOut } from './features/auth/auth.service';
-import { BackstagePage } from './features/backstage/BackstagePage';
-import { InboxDisabledPage } from './features/inbox/InboxDisabledPage';
-import { LibraryPage } from './features/library/LibraryPage';
-import { PracticeHistoryPage } from './features/practice/PracticeHistoryPage';
-import { SongDetailPage } from './features/songs/SongDetailPage';
-import { SongListPage } from './features/songs/SongListPage';
-import { ToolboxPage } from './features/toolbox/ToolboxPage';
+import { getCurrentSession, signOut, type AuthSession } from './features/auth/auth.service';
+import { PracticeRoom } from './features/practice/PracticeRoom';
+import { errorMessage } from './lib/api';
+
+const ToolboxPage = lazy(() => import('./features/toolbox/ToolboxPage').then(module => ({ default: module.ToolboxPage })));
+
+function initialTheme() {
+  try {
+    return readTheme(localStorage.getItem(themeStorageKey));
+  } catch {
+    return readTheme(null);
+  }
+}
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash);
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [session, setSession] = useState<AuthSession | null>();
+  const [sessionError, setSessionError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  const [theme, setTheme] = useState(initialTheme);
+  const previousPage = useRef('#albums');
+  const route = getRouteForHash(hash);
+  const id = getRouteId(hash);
 
   useEffect(() => {
-    function handleHashChange() {
+    function onHashChange() {
       setHash(window.location.hash);
-      window.scrollTo({ left: 0, top: 0 });
+      window.scrollTo(0, 0);
     }
-
-    window.addEventListener('hashchange', handleHashChange);
-
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    let unsubscribe: () => void = () => undefined;
+    if (route !== 'auth') previousPage.current = hash || '#albums';
+  }, [hash, route]);
 
-    try {
-      unsubscribe = onAuthStateChange((nextSession) => {
-        if (isMounted) {
-          setAuthSession(nextSession);
-        }
-      });
-    } catch {
-      setAuthSession(null);
-    }
-
-    async function loadSession() {
-      try {
-        const currentSession = await getCurrentSession();
-        if (isMounted) {
-          setAuthSession(currentSession);
-        }
-      } catch {
-        if (isMounted) {
-          setAuthSession(null);
-        }
-      }
-    }
-
-    loadSession();
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
-    };
+  useEffect(() => {
+    let active = true;
+    getCurrentSession().then(
+      session => { if (active) setSession(current => current === undefined ? session : current); },
+      error => {
+        if (!active) return;
+        setSessionError(errorMessage(error));
+        setSession(current => current === undefined ? null : current);
+      },
+    );
+    return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(themeStorageKey, theme);
+    } catch {
+      // 禁用本地存储时，切换仍在当前页面生效。
+    }
+  }, [theme]);
 
   async function handleSignOut() {
+    setSessionError('');
+    setSigningOut(true);
     try {
       await signOut();
+      setSession(null);
+    } catch (error) {
+      setSessionError(errorMessage(error));
     } finally {
-      setAuthSession(null);
+      setSigningOut(false);
     }
   }
 
-  const route = getRouteForHash(hash);
+  function handleSignIn(nextSession: AuthSession) {
+    setSession(nextSession);
+    setSessionError('');
+    window.location.hash = previousPage.current;
+  }
 
-  const page = {
-    backstage: <BackstagePage />,
-    songs: <SongListPage />,
-    songDetail: <SongDetailPage songId={getSongIdForHash(hash)} />,
-    albums: <AlbumListPage />,
-    albumDetail: <AlbumDetailPage albumId={getAlbumIdForHash(hash)} />,
-    artistDetail: <ArtistDetailPage artistId={getArtistIdForHash(hash)} />,
-    practice: <PracticeHistoryPage />,
-    archive: <ArchivePage />,
-    archiveDetail: <ArchiveDetailPage archiveId={getArchiveIdForHash(hash)} />,
-    inbox: <InboxDisabledPage />,
-    library: <LibraryPage />,
-    auth: <AuthPage />,
-    toolbox: <ToolboxPage />,
-  }[route];
+  const albumListId = hash.startsWith('#archive/') ? id : null;
+  const practiceRoute = route === 'practice' || route === 'songDetail';
+  const pages = {
+    albums: <AlbumListPage collectionId={albumListId} session={session ?? null} />,
+    albumDetail: <AlbumDetailPage key={id} albumId={id} session={session ?? null} />,
+    artists: <ArtistListPage />,
+    artistDetail: <ArtistDetailPage key={id} artistId={id} />,
+    practice: null,
+    songDetail: null,
+    auth: <AuthPage onSignIn={handleSignIn} />,
+    toolbox: <Suspense fallback={<p role="status">正在加载工具箱…</p>}><ToolboxPage /></Suspense>,
+  };
 
   return (
-    <AppShell
-      accountName={authSession?.user.email ?? undefined}
-      currentHash={hash}
-      isSignedIn={Boolean(authSession)}
-      onSignOut={handleSignOut}
-    >
-      <Fragment key={authSession?.user.id ?? 'anonymous'}>{page}</Fragment>
+    <AppShell route={route} hash={hash} session={session} theme={theme} signingOut={signingOut}
+      onToggleTheme={() => setTheme(value => value === 'light' ? 'dark' : 'light')} onSignOut={handleSignOut}>
+      {sessionError && <p className="error" role="alert">{sessionError}</p>}
+      {practiceRoute ? (
+        <PracticeRoom key={session?.id ?? 'guest'} session={session}
+          tab={route === 'songDetail' ? 'songs' : getPracticeTab(hash)} songId={route === 'songDetail' ? id : null}
+          showSongDetail={route === 'songDetail'} />
+      ) : pages[route]}
     </AppShell>
   );
 }

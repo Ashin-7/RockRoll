@@ -70,7 +70,7 @@ describe('SongDetailPage', () => {
       .mockResolvedValueOnce(song)
       .mockResolvedValueOnce({
         ...song,
-        status: 'polishing',
+        status: 'mastered',
         difficulty: 5,
         bpm: 96,
         notes: 'Tighten the outro.',
@@ -105,7 +105,7 @@ describe('SongDetailPage', () => {
     expect(screen.getByLabelText('Notes')).toHaveValue('Work on phrasing.');
 
     await user.click(screen.getByLabelText('Status'));
-    await user.click(screen.getByRole('option', { name: 'Polishing' }));
+    await user.click(screen.getByRole('option', { name: 'Mastered' }));
     await user.click(screen.getByLabelText('Difficulty'));
     await user.click(screen.getByRole('option', { name: '5' }));
     await user.clear(screen.getByLabelText('BPM'));
@@ -116,14 +116,14 @@ describe('SongDetailPage', () => {
 
     expect(onUpdateSong).toHaveBeenCalledWith('song-1', {
       title: 'Little Wing',
-      status: 'polishing',
+      status: 'mastered',
       difficulty: 5,
       releaseYear: 1967,
       bpm: 96,
       notes: 'Tighten the outro.',
     });
     expect(onLoadSong).toHaveBeenCalledTimes(2);
-    expect(await screen.findByText('Polishing')).toBeInTheDocument();
+    expect(await screen.findByText('Mastered')).toBeInTheDocument();
     expect(screen.getByText('Tighten the outro.')).toBeInTheDocument();
   });
 
@@ -139,7 +139,7 @@ describe('SongDetailPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete song' }));
 
-    expect(window.confirm).toHaveBeenCalledWith('Delete this song? Practice sessions will stay in history.');
+    expect(window.confirm).toHaveBeenCalledWith('确定删除此曲目？练琴记录仍会保留。');
     expect(onDeleteSong).toHaveBeenCalledWith('song-1');
     expect(window.location.hash).toBe('#songs');
   });
@@ -155,7 +155,7 @@ describe('SongDetailPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete song' }));
 
-    expect(window.confirm).toHaveBeenCalledWith('Delete this song? Practice sessions will stay in history.');
+    expect(window.confirm).toHaveBeenCalledWith('确定删除此曲目？练琴记录仍会保留。');
     expect(onDeleteSong).not.toHaveBeenCalled();
     expect(screen.getByText('Little Wing')).toBeInTheDocument();
   });

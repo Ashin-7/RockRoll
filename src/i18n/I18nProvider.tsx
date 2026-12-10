@@ -17,13 +17,16 @@ function readStoredLocale(): Locale {
 
 interface I18nProviderProps {
   children: ReactNode;
+  fixedLocale?: Locale;
 }
 
-export function I18nProvider({ children }: I18nProviderProps) {
-  const [locale, setLocaleState] = useState<Locale>(readStoredLocale);
+export function I18nProvider({ children, fixedLocale }: I18nProviderProps) {
+  const [selectedLocale, setLocaleState] = useState<Locale>(() => fixedLocale ?? readStoredLocale());
+  const locale = fixedLocale ?? selectedLocale;
 
   const value = useMemo<I18nContextValue>(() => {
     function setLocale(nextLocale: Locale) {
+      if (fixedLocale) return;
       window.localStorage.setItem(storageKey, nextLocale);
       setLocaleState(nextLocale);
     }
@@ -37,7 +40,7 @@ export function I18nProvider({ children }: I18nProviderProps) {
       setLocale,
       t,
     };
-  }, [locale]);
+  }, [fixedLocale, locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

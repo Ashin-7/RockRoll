@@ -9,7 +9,7 @@ function LanguageProbe() {
   return (
     <div>
       <p>{locale}</p>
-      <h1>{t('backstage.hero.title')}</h1>
+      <h1>{t('songs.title')}</h1>
       <button type="button" onClick={() => setLocale(locale === 'en' ? 'zh-CN' : 'en')}>
         {t('common.languageToggle')}
       </button>
@@ -28,12 +28,12 @@ describe('I18nProvider', () => {
     );
 
     expect(screen.getByText('en')).toBeInTheDocument();
-    expect(screen.getByText('Your private music archive.')).toBeInTheDocument();
+    expect(screen.getByText('Songs')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '中文' }));
 
     expect(screen.getByText('zh-CN')).toBeInTheDocument();
-    expect(screen.getByText('你的私人音乐档案馆。')).toBeInTheDocument();
+    expect(screen.getByText('曲目')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'EN' })).toBeInTheDocument();
   });
 });

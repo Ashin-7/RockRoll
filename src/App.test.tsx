@@ -1,136 +1,44 @@
-import { act, screen } from '@testing-library/react';
+
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { renderWithI18n } from './test/render';
+import { afterEach, expect, it, vi } from 'vitest';
 import App from './App';
-import { getCurrentSession } from './features/auth/auth.service';
+import { dataResponse, errorResponse } from './test/apiResponses';
+import { renderWithI18n } from './test/render';
 
-const authMockState = vi.hoisted(() => ({
-  listener: null as ((session: unknown) => void) | null,
-}));
-
-vi.mock('./features/auth/auth.service', () => ({
-  getCurrentSession: vi.fn().mockResolvedValue(null),
-  onAuthStateChange: vi.fn((listener: (session: unknown) => void) => {
-    authMockState.listener = listener;
-    return vi.fn();
-  }),
-  runSupabaseCrudSmokeTest: vi.fn().mockResolvedValue(undefined),
-  signInAnonymously: vi.fn().mockResolvedValue(undefined),
-  signInWithPassword: vi.fn().mockResolvedValue(undefined),
-  signInWithEmail: vi.fn().mockResolvedValue(undefined),
-  signUpWithPassword: vi.fn().mockResolvedValue(undefined),
-  resendSignupConfirmation: vi.fn().mockResolvedValue(undefined),
-  sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
-  signOut: vi.fn().mockResolvedValue(undefined),
-  updatePassword: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('./features/archive/ArchivePage', async () => {
-  const React = await import('react');
-
-  return {
-    ArchivePage() {
-      const [draft, setDraft] = React.useState('');
-
-      return (
-        <label>
-          Archive draft
-          <input value={draft} onChange={(event) => setDraft(event.target.value)} />
-        </label>
-      );
-    },
-  };
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+  delete document.documentElement.dataset.theme;
 });
 
-describe('App', () => {
-  it('scrolls to the top after hash navigation', async () => {
-    window.location.hash = '#library';
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-    const user = userEvent.setup();
+it('opens the catalog by default and persists the selected theme', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/auth/me'
+    ? errorResponse(401, 'UNAUTHORIZED') : dataResponse([])));
+  renderWithI18n(<App />);
+  expect(await screen.findByRole('link', { name: '登录' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: '主导航' }).textContent).toBe('榜单艺人');
+  expect(document.documentElement.dataset.theme).toBe('light');
+  await userEvent.click(screen.getByRole('button', { name: '切换深色主题' }));
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(localStorage.getItem('rockroll.theme')).toBe('dark');
+});
 
-    renderWithI18n(<App />);
-
-    await user.click(screen.getByRole('link', { name: 'Guest' }));
-
-    expect(scrollTo).toHaveBeenCalledWith({ left: 0, top: 0 });
+it('gates guest practice links and returns to the previous tab after login', async () => {
+  window.history.replaceState(null, '', '/#songs');
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  const requests = vi.fn(async (path: string) => {
+    if (path === '/api/auth/me') return errorResponse(401, 'UNAUTHORIZED');
+    if (path === '/api/auth/login') return dataResponse({ id: 'owner', email: 'player@example.com', displayName: null, role: 'user' });
+    return dataResponse([]);
   });
-
-  it('updates the rendered page when hash navigation changes', async () => {
-    window.location.hash = '#library';
-    const user = userEvent.setup();
-
-    renderWithI18n(<App />);
-
-    expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('link', { name: 'Practice' }));
-
-    expect(screen.getByRole('heading', { name: 'Practice History' })).toBeInTheDocument();
-  });
-
-  it('opens the auth page from the account menu', async () => {
-    window.location.hash = '#backstage';
-    const user = userEvent.setup();
-
-    renderWithI18n(<App />);
-
-    expect(screen.getByText('Guest')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('link', { name: 'Guest' }));
-
-    expect(screen.getByText('RockRoll')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Sign in to your archive.' })).toBeInTheDocument();
-  });
-
-  it('keeps the inbox hash route as a disabled entry notice', () => {
-    window.location.hash = '#inbox';
-
-    renderWithI18n(<App />);
-
-    const heading = screen.getByRole('heading', { name: 'Import inbox paused' });
-    const hero = heading.closest('.inbox-hero');
-
-    expect(heading).toBeInTheDocument();
-    expect(heading.closest('.ui-section-heading')).not.toBeNull();
-    expect(hero).toHaveClass('ui-panel', 'ui-panel--hero');
-    expect(
-      screen.getByText('The inbox import entry is temporarily disabled. Use Archive -> Add collection for URL imports.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Archive' })).toHaveAttribute('href', '#archive');
-    expect(screen.queryByRole('button', { name: 'Preview Anontraveler' })).not.toBeInTheDocument();
-  });
-
-  it('opens the local PDF toolbox from the primary navigation', async () => {
-    window.location.hash = '#library';
-    const user = userEvent.setup();
-
-    renderWithI18n(<App />);
-
-    await user.click(screen.getByRole('link', { name: 'Toolbox' }));
-
-    expect(screen.getByRole('heading', { name: 'PDF Tab Workbench' })).toBeInTheDocument();
-    expect(screen.getByText('Your score stays in this browser. Nothing is uploaded.')).toBeInTheDocument();
-  });
-
-  it('clears the current page state when the authenticated user signs out', async () => {
-    window.location.hash = '#archive';
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-    vi.mocked(getCurrentSession).mockResolvedValueOnce({
-      user: { id: 'admin-user', email: 'admin@example.com' },
-    });
-    const user = userEvent.setup();
-
-    renderWithI18n(<App />);
-
-    expect(await screen.findByText('admin@example.com')).toBeInTheDocument();
-    const draftInput = screen.getByRole('textbox', { name: 'Archive draft' });
-    await user.type(draftInput, 'admin-only draft');
-
-    await act(async () => {
-      authMockState.listener?.(null);
-    });
-
-    expect(screen.getByRole('textbox', { name: 'Archive draft' })).toHaveValue('');
-  });
+  vi.stubGlobal('fetch', requests);
+  renderWithI18n(<App />);
+  await userEvent.click(await screen.findByRole('link', { name: '去登录' }));
+  expect(requests.mock.calls.some(([path]) => path === '/api/songs')).toBe(false);
+  await userEvent.type(await screen.findByLabelText('邮箱'), 'player@example.com');
+  await userEvent.type(screen.getByLabelText('密码'), 'test-password');
+  await userEvent.click(screen.getByRole('button', { name: '登录' }));
+  expect(await screen.findByRole('link', { name: '曲目' })).toHaveAttribute('aria-current', 'page');
+  expect(window.location.hash).toBe('#songs');
 });

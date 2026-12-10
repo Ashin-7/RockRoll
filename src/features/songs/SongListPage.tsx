@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
-import { MessageKey } from '../../i18n/messages';
-import { CreateSongInput, SongStatus, SongSummary } from './song.types';
+import { AlbumCover } from '../../components/ui/AlbumCover';
+import { CreateSongInput, SongStatus, SongSummary, songStatuses, songStatusMessageKeys } from './song.types';
 import { createSong, listSongs } from './songs.service';
 import { ActionBar, Button, Field, Input, Panel, SectionHeading, Select, StatCard } from '../../components/ui';
 import './SongListPage.css';
@@ -12,20 +12,14 @@ interface SongListPageProps {
   onLoadSongs?: () => Promise<SongSummary[]>;
 }
 
-const songStatusMessageKeys: Record<SongStatus, MessageKey> = {
-  planned: 'songs.status.planned',
-  learning: 'songs.status.learning',
-  polishing: 'songs.status.polishing',
-  archived: 'songs.status.archived',
-};
-
-const songStatuses: SongStatus[] = ['planned', 'learning', 'polishing', 'archived'];
-
 export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = listSongs }: SongListPageProps) {
   const { t } = useI18n();
   const hasProvidedSongs = Array.isArray(songs);
   const [loadedSongs, setLoadedSongs] = useState<SongSummary[]>(songs ?? []);
   const [isLoading, setIsLoading] = useState(!hasProvidedSongs);
+  const [saving, setSaving] = useState(false);
+  const [filter, setFilter] = useState<SongStatus | ''>('');
+  const [bpm, setBpm] = useState('');
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState<SongStatus>('planned');
   const [difficulty, setDifficulty] = useState('');
@@ -86,10 +80,12 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
     setError('');
     setMessage('');
 
-    const nextSong = {
+    setSaving(true);
+    const nextSong: CreateSongInput = {
       title,
       status,
       difficulty: difficulty ? Number(difficulty) : null,
+      ...(bpm && { bpm: Number(bpm) }),
     };
 
     try {
@@ -97,6 +93,8 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
       setTitle('');
       setStatus('planned');
       setDifficulty('');
+      setBpm('');
+      setFilter('');
       setMessage(t('songs.addSuccess'));
 
       if (!hasProvidedSongs) {
@@ -104,10 +102,12 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
       }
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : t('songs.loadError'));
+    } finally {
+      setSaving(false);
     }
   }
 
-  const displaySongs = hasProvidedSongs ? songs : loadedSongs;
+  const displaySongs = (hasProvidedSongs ? songs : loadedSongs).filter(song => !filter || filter === song.status);
 
   return (
     <section className="songs-page">
@@ -164,11 +164,18 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
           />
         </Field>
 
+        <Field label="BPM"><Input type="number" min="1" value={bpm} onChange={event => setBpm(event.target.value)} /></Field>
         <ActionBar className="songs-add-form__actions">
-          <Button type="submit" variant="primary">{t('songs.addSubmit')}</Button>
+          <Button type="submit" variant="primary" disabled={saving}>{t('songs.addSubmit')}</Button>
         </ActionBar>
       </form>
 
+      <Field className="songs-filter" label="按状态筛选">
+        <select className="ui-select" value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
+          <option value="">全部状态</option>
+          {songStatuses.map(item => <option key={item} value={item}>{t(songStatusMessageKeys[item])}</option>)}
+        </select>
+      </Field>
       <div className="songs-feedback">
         {message ? <p className="songs-message" role="status">{message}</p> : null}
         {error ? <p className="songs-error" role="alert">{error}</p> : null}
@@ -190,11 +197,12 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
           {displaySongs.map((song) => (
             <article className="song-card" key={song.id} role="listitem">
               <div className="song-card__identity">
+                {song.album && <AlbumCover url={song.album.coverUrl} />}
                 <div>
                   <h2>
-                    <a href={`#song/${encodeURIComponent(song.id)}`}>{song.title}</a>
+                    <a href={`#songs/${encodeURIComponent(song.id)}`}>{song.title}</a>
                   </h2>
-                  <p className="song-card__artist">{song.artistName}</p>
+                  <p className="song-card__artist">{song.artistName || t('songDetail.unknown')}</p>
                 </div>
               </div>
               <span className="song-card__status">{t(songStatusMessageKeys[song.status])}</span>
@@ -206,8 +214,10 @@ export function SongListPage({ songs, onCreateSong = createSong, onLoadSongs = l
                 ) : (
                   <span>{t('songs.noDifficulty')}</span>
                 )}
+                {song.bpm != null && <span>{song.bpm} BPM</span>}
+                {song.totalPracticeMinutes != null && <span>累计 {song.totalPracticeMinutes} 分钟</span>}
               </div>
-              <a className="song-card__action" href={`#song/${encodeURIComponent(song.id)}`}>
+              <a className="song-card__action" href={`#songs/${encodeURIComponent(song.id)}`}>
                 {t('songs.openDetail')}
               </a>
             </article>

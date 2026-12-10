@@ -1,56 +1,48 @@
-/* ============================================================
-   RockRoll Design Tokens
-   分层：原始色板 → 语义层 → 间距/圆角/阴影/字体/断点
-   页面与组件只应使用语义层，不应直接引用原始色板。
-   旧令牌名保留为别名，确保渐进迁移期间不破坏现有样式。
-   ============================================================ */
+
+:root, :root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #F6F3EC;
+  --color-bg-panel: #FDFBF7;
+  --color-bg-panel-deep: #EFECE3;
+  --color-border: #DDD7CA;
+  --color-control-border: #918777;
+  --color-fg: #171614;
+  --color-fg-muted: #6B665E;
+  --color-accent: #B8382B;
+  --color-accent-ink: #FDFBF7;
+  --color-danger: #A33229;
+  --color-success: #386145;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #111112;
+  --color-bg-panel: #1A1A1D;
+  --color-bg-panel-deep: #222226;
+  --color-border: #2A2A2F;
+  --color-control-border: #76736E;
+  --color-fg: #F2EFE9;
+  --color-fg-muted: #9A968E;
+  --color-accent: #D99B4E;
+  --color-accent-ink: #111112;
+  --color-danger: #F29C91;
+  --color-success: #8EBB97;
+}
 
 :root {
-  /* --- 原始色板（palette layer，仅在此文件出现 hex/rgba） --- */
-  --c-coal-900: #11100f;
-  --c-coal-800: #22201f;
-  --c-coal-700: #3a3633;
-  --c-wine-600: #7b1e2b;
-  --c-wine-700: #3b1118;
-  --c-amber-400: #f2a93b;
-  --c-paper-50: #f3ead8;
-  --c-paper-300: #cdbf9f;
-  --c-paper-400: #a7a29a;
-  --c-danger-500: #d44a3a;
-  --c-success-500: #6ba368;
+  --color-bg-panel-elevated: var(--color-bg-panel);
+  --color-bg-input: var(--color-bg-panel);
+  --color-border-subtle: var(--color-border);
+  --color-border-strong: var(--color-control-border);
+  --color-border-accent: var(--color-border);
+  --color-fg-subtle: var(--color-fg-muted);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 11%, transparent);
+  --color-accent-selection: color-mix(in srgb, var(--color-accent) 27%, transparent);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 12%);
 
-  /* --- 语义层（semantic layer，页面/组件应只用这层） --- */
-  --color-bg: var(--c-coal-900);
-  --color-bg-panel: rgba(17, 16, 15, 0.72);
-  --color-bg-panel-elevated: rgba(34, 32, 31, 0.9);
-  --color-bg-panel-deep: rgba(17, 16, 15, 0.56);
-  --color-bg-input: rgba(17, 16, 15, 0.68);
-
-  --color-border: rgba(167, 162, 154, 0.18);
-  --color-border-subtle: rgba(167, 162, 154, 0.14);
-  --color-border-strong: rgba(242, 169, 59, 0.32);
-  --color-border-accent: rgba(242, 169, 59, 0.24);
-
-  --color-fg: var(--c-paper-50);
-  --color-fg-muted: var(--c-paper-300);
-  --color-fg-subtle: var(--c-paper-400);
-
-  --color-accent: var(--c-amber-400);
-  --color-accent-soft: rgba(242, 169, 59, 0.14);
-  --color-accent-glow: rgba(242, 169, 59, 0.75);
-  --color-accent-selection: rgba(242, 169, 59, 0.35);
-  --color-accent-radial: rgba(242, 169, 59, 0.16);
-
-  --color-wine-radial: rgba(123, 30, 43, 0.22);
-  --color-wine-soft: rgba(123, 30, 43, 0.18);
-
-  --color-danger: var(--c-danger-500);
-  --color-success: var(--c-success-500);
-
-  /* --- 间距 12 档 --- */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
   --space-6: 1.5rem;
@@ -60,87 +52,24 @@
   --space-12: 4rem;
   --space-16: 6rem;
   --space-20: 8rem;
-
-  /* --- 圆角 5 档 --- */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1.25rem;
-  --radius-2xl: 1.75rem;
+  --radius-sm: .3rem;
+  --radius-md: .4rem;
+  --radius-lg: .45rem;
+  --radius-xl: .45rem;
+  --radius-2xl: .45rem;
   --radius-pill: 999px;
 
-  /* --- 阴影 3 档 --- */
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.18);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
-  --shadow-stage: 0 24px 80px rgba(0, 0, 0, 0.4);
-
-  /* --- 字体 --- */
-  --font-display: "Arial Narrow", "Roboto Condensed", sans-serif;
-  --font-body: Inter, "Segoe UI", Arial, sans-serif;
-  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", monospace;
-
-  /* --- 表单控件 --- */
-  --control-height: 2.75rem;
+  --font-display: Georgia, 'Songti SC', 'SimSun', serif;
+  --font-body: system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', monospace;
+  --control-height: 2.3rem;
   --control-radius: var(--radius-sm);
   --control-bg: var(--color-bg-input);
-  --control-border: var(--color-border-strong);
+  --control-border: var(--color-control-border);
   --control-fg: var(--color-fg);
   --control-fg-muted: var(--color-fg-muted);
   --control-primary: var(--color-accent);
-  --control-primary-fg: var(--c-coal-900);
+  --control-primary-fg: var(--color-accent-ink);
   --control-focus: var(--color-accent);
   --control-focus-ring: var(--color-accent-soft);
-
-  /* --- 断点（仅作文档约束，@media 中统一引用这些数值） --- */
-  --bp-sm: 760px;
-  --bp-md: 900px;
-  --bp-lg: 1080px;
-  --bp-xl: 1280px;
-
-  /* ============================================================
-   * 旧令牌别名（向后兼容，迁移完成后可删除）
-   * ============================================================ */
-  --color-coal: var(--c-coal-900);
-  --color-smoke: var(--c-coal-800);
-  --color-ash: var(--c-coal-700);
-  --color-paper: var(--c-paper-50);
-  --color-paper-muted: var(--c-paper-300);
-  --color-wine: var(--c-wine-600);
-  --color-amber: var(--c-amber-400);
-  --color-silver: var(--c-paper-400);
-  --radius-panel: var(--radius-xl);
-}
-
-/* ============================================================
- * 亮色主题占位（第 4 期启用，此处仅声明覆盖块）
- * 通过 <html data-theme="light"> 激活
- * ============================================================ */
-[data-theme="light"] {
-  --color-bg: #f3ead8;
-  --color-bg-panel: rgba(255, 252, 244, 0.92);
-  --color-bg-panel-elevated: rgba(255, 255, 255, 0.96);
-  --color-bg-panel-deep: rgba(243, 234, 216, 0.78);
-  --color-bg-input: rgba(255, 255, 255, 0.88);
-
-  --color-border: rgba(123, 30, 43, 0.18);
-  --color-border-subtle: rgba(123, 30, 43, 0.12);
-  --color-border-strong: rgba(123, 30, 43, 0.32);
-  --color-border-accent: rgba(123, 30, 43, 0.24);
-
-  --color-fg: #1a1816;
-  --color-fg-muted: #4a4540;
-  --color-fg-subtle: #6b6660;
-
-  --color-accent: var(--c-wine-600);
-  --color-accent-soft: rgba(123, 30, 43, 0.1);
-  --color-accent-glow: rgba(123, 30, 43, 0.5);
-  --color-accent-selection: rgba(123, 30, 43, 0.22);
-  --color-accent-radial: rgba(123, 30, 43, 0.08);
-
-  --color-wine-radial: rgba(242, 169, 59, 0.18);
-  --color-wine-soft: rgba(242, 169, 59, 0.16);
-
-  --shadow-sm: 0 2px 8px rgba(60, 40, 20, 0.1);
-  --shadow-md: 0 8px 24px rgba(60, 40, 20, 0.14);
-  --shadow-stage: 0 24px 80px rgba(60, 40, 20, 0.18);
 }
