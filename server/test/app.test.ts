@@ -37,6 +37,7 @@ function createDatabase(
     findPublicAlbum: vi.fn(),
     listAlbumCollectionOptions: vi.fn(),
     findAlbumCollection: vi.fn(),
+    searchPublicCatalog: vi.fn(),
     close: async () => undefined,
     findSessionByTokenHash: vi.fn(async () => session),
     findAuthUserByEmail: vi.fn(async () => undefined),

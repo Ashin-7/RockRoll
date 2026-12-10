@@ -366,6 +366,7 @@ describe('Admin Anontraveler import API & CLI args', () => {
       listPublicAlbums: vi.fn(async () => []),
       findPublicAlbum: vi.fn(async () => undefined),
       listAlbumCollectionOptions: vi.fn(async () => []),
+      searchPublicCatalog: vi.fn(),
       findAlbumCollection: vi.fn(async () => undefined),
       listPublicArtists: vi.fn(async () => []),
       findPublicArtistById: vi.fn(async () => undefined),

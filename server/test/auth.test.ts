@@ -40,8 +40,10 @@ function createInMemoryAuthDatabase(users: AuthUserLoginRecord[]): {
     listPublicAlbums: vi.fn(async () => []),
     findPublicAlbum: vi.fn(async () => undefined),
     listAlbumCollectionOptions: vi.fn(async () => []),
+    searchPublicCatalog: vi.fn(),
     findAlbumCollection: vi.fn(async () => undefined),
     listPublicArtists: vi.fn(async () => [{
+      albumCount: 0,
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       name: 'Miles Davis',
       country: 'US',

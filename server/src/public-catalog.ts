@@ -1,0 +1,110 @@
+import type { Pool } from 'pg';
+import { catalogSearchPattern } from './catalog-search-pattern.js';
+import { albumArtistFields, albumMediaFields, albumSummaryFields, collectionAlbumCount } from './public-albums.js';
+
+interface ArtistSummary {
+  id: string;
+  name: string;
+  country: string | null;
+  beginYear: number | null;
+  endYear: number | null;
+}
+
+interface ArtistSearchResult extends ArtistSummary {
+  albumCount: number;
+}
+
+interface AlbumSummary {
+  id: string;
+  title: string;
+  releaseYear: number | null;
+  albumType: string;
+  coverUrl: string;
+  styles: string[];
+}
+
+interface CatalogMatches {
+  collections: { id: string; title: string; source: string; albumCount: number }[];
+  albums: (AlbumSummary & { artistId: string | null; artistName: string; matchedReviewNote: string | null })[];
+  artists: ArtistSearchResult[];
+}
+
+const artistFields = `ar.id, ar.name, ar.country, ar.begin_year as "beginYear", ar.end_year as "endYear"`;
+const artistAlbumCount = `coalesce(counts.album_count, 0)`;
+const artistAlbumCounts = `left join (
+  select a.artist_id, count(*)::int as album_count
+  from public.albums a
+  where a.visibility = 'public' and a.artist_id is not null
+  group by a.artist_id
+) counts on counts.artist_id = ar.id`;
+const artistMatches = `(
+  ar.name ilike $1 escape '!' or ar.sort_name ilike $1 escape '!' or ar.notes ilike $1 escape '!'
+)`;
+
+export function publicCatalogQueries(pool: Pick<Pool, 'query'>) {
+  return {
+    async searchPublicCatalog(query: string, limit: number) {
+      const { rows } = await pool.query<CatalogMatches>(`
+        with reviews as (
+          select distinct on (i.entity_id) i.entity_id, i.note
+          from public.archive_items i
+          join public.archive_collections c on c.id = i.collection_id and c.visibility = 'public'
+          where i.visibility = 'public' and i.entity_type = 'album' and i.note <> ''
+            and i.note ilike $1 escape '!'
+          order by i.entity_id, c.title, i.position nulls last, i.id
+        ), collections as (
+          select c.id, c.title, c.source, ${collectionAlbumCount} as "albumCount"
+          from public.album_catalog_collections c
+          where c.title ilike $1 escape '!' or c.description ilike $1 escape '!'
+          order by c.title, c.id limit $2
+        ), albums as (
+          select ${albumSummaryFields}, ${albumMediaFields}, ${albumArtistFields},
+            r.note as "matchedReviewNote"
+          from public.albums a
+          left join public.artists ar on ar.id = a.artist_id and ar.visibility = 'public'
+          left join reviews r on r.entity_id = a.id
+          where a.visibility = 'public' and (
+            a.title ilike $1 escape '!' or a.notes ilike $1 escape '!' or ar.name ilike $1 escape '!'
+            or r.note is not null
+            or array_to_string(a.styles, E'\\x1f') ilike $1 escape '!'
+          )
+          order by a.title, a.id limit $2
+        ), artists as (
+          select ${artistFields}, ${artistAlbumCount} as "albumCount"
+          from public.artists ar
+          ${artistAlbumCounts}
+          where ar.visibility = 'public' and ${artistMatches}
+          order by ar.name, ar.id limit $2
+        )
+        select
+          coalesce((select json_agg(c order by c.title, c.id) from collections c), '[]'::json) as collections,
+          coalesce((select json_agg(a order by a.title, a.id) from albums a), '[]'::json) as albums,
+          coalesce((select json_agg(ar order by ar.name, ar.id) from artists ar), '[]'::json) as artists
+      `, [catalogSearchPattern(query), limit]);
+      return { query, ...rows[0] };
+    },
+    async listPublicArtists(query = '', limit: number | null = null, offset = 0) {
+      return (await pool.query<ArtistSearchResult & { notes: string }>(`
+        select ${artistFields}, ar.notes, ${artistAlbumCount} as "albumCount"
+        from public.artists ar
+        ${artistAlbumCounts}
+        where ar.visibility = 'public' and ($1::text is null or ${artistMatches})
+        order by ar.updated_at desc, ar.id limit $2 offset $3
+      `, [query ? catalogSearchPattern(query) : null, limit, offset])).rows;
+    },
+    async findPublicArtistById(id: string) {
+      return (await pool.query<ArtistSummary & { notes: string; albums: AlbumSummary[] }>(`
+        select ${artistFields}, ar.notes, coalesce((
+          select json_agg(album order by album."releaseYear" nulls last, album.title, album.id)
+          from (
+            select ${albumSummaryFields}, ${albumMediaFields}
+            from public.albums a
+            where a.artist_id = ar.id and a.visibility = 'public'
+          ) album
+        ), '[]'::json) as albums
+        from public.artists ar
+        where ar.id = $1 and ar.visibility = 'public'
+      `, [id])).rows.at(0);
+    },
+  };
+}

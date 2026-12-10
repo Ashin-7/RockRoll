@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { catalogSearchPattern } from './catalog-search-pattern.js';
 
 interface Album {
   id: string;
@@ -18,34 +19,72 @@ interface Collection {
   sourceUrl: string;
 }
 
+interface AlbumDetail extends Album {
+  coverUrl: string;
+  styles: string[];
+  rankings: { collectionId: string; collectionTitle: string; rank: number | null; reviewNote: string }[];
+}
+
 interface CollectionPage extends Collection {
   albums: (Omit<Album, 'artistId'> & { rank: number | null; styles: string[]; coverUrl: string; reviewNote: string })[];
   availableStyles: string[];
   totalAlbumCount: number;
 }
 
-const albumsSql = `
-  select a.id, a.title, ar.id as "artistId", coalesce(ar.name, 'Unknown artist') as "artistName",
-    a.release_year as "releaseYear", a.notes,
-    case when a.album_type in ('ep', 'live', 'compilation') then a.album_type else 'album' end as "albumType"
+export const albumSummaryFields = `
+  a.id, a.title, a.release_year as "releaseYear",
+  case when a.album_type in ('ep', 'live', 'compilation') then a.album_type else 'album' end as "albumType"`;
+export const albumMediaFields = `coalesce(nullif(btrim(a.cover_url), ''), '') as "coverUrl", a.styles`;
+export const albumArtistFields = `ar.id as "artistId", coalesce(ar.name, 'Unknown artist') as "artistName"`;
+const albumFields = `${albumSummaryFields}, ${albumArtistFields}, a.notes`;
+const publicAlbumsFrom = `
   from public.albums a
   left join public.artists ar on ar.id = a.artist_id and ar.visibility = 'public'
   where a.visibility = 'public'`;
 
 const collectionFields = 'id, title, description, source, source_url as "sourceUrl"';
+export const collectionAlbumCount = `(
+  select count(*)::int
+  from public.archive_items i
+  inner join public.albums a on a.id = i.entity_id and a.visibility = 'public'
+  where i.collection_id = c.id and i.entity_type = 'album' and i.visibility = 'public'
+)`;
 
 export function publicAlbumQueries(pool: Pick<Pool, 'query'>) {
   return {
     async listPublicAlbums() {
-      return (await pool.query<Album>(albumsSql + ' order by a.updated_at desc, a.id')).rows;
-    },
-    async findPublicAlbum(id: string): Promise<Album | undefined> {
-      return (await pool.query<Album>(albumsSql + ' and a.id = $1', [id])).rows[0];
-    },
-    async listAlbumCollectionOptions() {
-      return (await pool.query<Collection>(
-        `select ${collectionFields} from public.album_catalog_collections order by updated_at desc, id`,
+      return (await pool.query<Album>(
+        `select ${albumFields} ${publicAlbumsFrom} order by a.updated_at desc, a.id`,
       )).rows;
+    },
+    async findPublicAlbum(id: string): Promise<AlbumDetail | undefined> {
+      return (await pool.query<AlbumDetail>(`
+        select ${albumFields}, ${albumMediaFields}, coalesce((
+          select json_agg(json_build_object(
+            'collectionId', c.id, 'collectionTitle', c.title,
+            'rank', i.position, 'reviewNote', i.note
+          ) order by c.title, i.position nulls last, c.id)
+          from public.archive_items i
+          join public.archive_collections c on c.id = i.collection_id and c.visibility = 'public'
+          where i.entity_id = a.id and i.entity_type = 'album' and i.visibility = 'public'
+        ), '[]'::json) as rankings
+        ${publicAlbumsFrom} and a.id = $1
+      `, [id])).rows[0];
+    },
+    async listAlbumCollectionOptions(query = '') {
+      return (await pool.query<Collection & { albumCount: number }>(`
+        select ${collectionFields}, coalesce(counts.album_count, 0) as "albumCount"
+        from public.album_catalog_collections c
+        left join (
+          select i.collection_id, count(*)::int as album_count
+          from public.archive_items i
+          inner join public.albums a on a.id = i.entity_id and a.visibility = 'public'
+          where i.entity_type = 'album' and i.visibility = 'public'
+          group by i.collection_id
+        ) counts on counts.collection_id = c.id
+        where $1::text is null or c.title ilike $1 escape '!'
+        order by c.updated_at desc, c.id
+      `, [query ? catalogSearchPattern(query) : null])).rows;
     },
     async findAlbumCollection(id: string, pageIndex: number, pageSize: number | null, style: string): Promise<CollectionPage | undefined> {
       const result = await pool.query<CollectionPage>(`

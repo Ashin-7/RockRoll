@@ -4,35 +4,26 @@
 
 ## 本轮完成内容
 
-1. **Step 1.2 正式列数据回填、检索索引与 Fastify 独占 runtime 权限**
-   - 新增增量迁移 `202612100001_catalog_normalization_and_runtime_access`（含可复用 `CATALOG_NORMALIZATION_BACKFILL_SQL`）：幂等回填 `albums.artist_id` / `cover_url` / `styles` 与 `archive_items.note`，重建无 `LATERAL JOIN` 的榜单视图，补齐曲风 GIN 与全文搜索索引，关闭 13 张正式业务表 RLS 并开放 `rockroll_runtime` 业务读写与会话权限。
-2. **Step 1.3 极简 HttpOnly Cookie + `crypto.scrypt` 认证与服务端账号 CLI**
-   - 实现 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`（`HttpOnly; SameSite=Lax` Cookie + `crypto.scrypt` + 内存指数退避）与 `npm run server:accounts` CLI（`list` / `create` / `set-password` / `set-role` / `revoke-sessions`），不含公开注册与 SMTP。
-3. **Step 2.1（子切片）Anontraveler 全站榜单自动同步引擎**
-   - 实现 [anontraveler-client.ts](file:///e:/Code/RcokRoll/server/src/anontraveler-client.ts)：实测修正目录接口为 `POST /api/rank/ranks/all/0`（`application/x-www-form-urlencoded` `page=1..N`），自动过滤专辑榜（`type.index === 2`，当前 80 个），兼容 `/rank/version/:id` 与 `/rank/rank/:id`（含 0/1-based `rank_order` 归一化、外链 `cover_url` 保留与曲风去重）。
-   - 实现 [anontraveler-sync.ts](file:///e:/Code/RcokRoll/server/src/anontraveler-sync.ts)：单榜单单事务幂等 upsert（`artists` → `albums` 正式列 → `archive_collections` → `archive_items` → `external_sources`，兼容复合外键与历史数据复用），以及全站限速分批同步、并发锁与状态统计。
-   - 接入管理员 API（`POST /api/admin/import/anontraveler`、`POST /api/admin/import/anontraveler/sync-all`、`GET /api/admin/import/anontraveler/status`）、可选低频进程内定时同步（`ROCKROLL_ANONTRAVELER_SYNC_INTERVAL_HOURS`）与服务端 CLI（`npm run server:sync-anontraveler`）。
+1. **Step 2.1 & Step 2.2 全部自建后端 API 收口完毕（Codex 开发 + Antigravity Review + 实测验收）**
+   - **公开搜索与详情聚合**：`GET /api/search`（中英子串全库检索）、`GET /api/albums/collections`（单次聚合 `albumCount`，ECS 实测从 880ms 优化至 33ms）、`GET /api/albums/:id`（封面/曲风/多榜单排名与乐评）、`GET /api/artists`（搜索/分页/单次聚合 `albumCount`）、`GET /api/artists/:artistId`（关联公开专辑）。
+   - **管理员公开目录维护（12 条 `requireAdmin` 接口）**：`/api/admin/artists`、`/api/admin/albums`、`/api/admin/collections`、`/api/admin/collections/:id/items`（含行锁、复合外键 owner 继承、`updated_at = now()`、`http(s)` URL 协议校验、`sourceUrl: null` 归一化）。
+   - **个人练琴与真实文件（严格 `requireAuthenticated` + owner 隔离）**：`/api/songs`、`/api/practice`、`/api/practice/summary`、`/api/files`（50 MiB 零依赖二进制上传、`ROCKROLL_FILES_DIR` 防穿越落盘、流式预览与 `Range 206` 拖放播放、`?download=1` 下载、多关联幂等与事务失败孤儿清理）。
+2. **线上状态（香港 ECS `47.86.226.151`）**
+   - 已部署 `3cf7bec`，505 榜单 / 15,862 专辑 / 11,640 艺人全量入库，站长账号设密完成，每周自动同步与每日备份已启用。本轮 Step 2.1 + 2.2 后端新增改动待用户确认提交推送后一并滚动更新至 ECS。
 
-## 修改文件列表
+## 验证结果（Node v20.20.2）
 
-- 迁移与数据库：`server/src/migrations/catalog-normalization-and-runtime-access.ts`、`server/src/migrations/index.ts`、`server/src/database.ts`
-- 认证与账号 CLI：`server/src/password.ts`、`server/src/login-throttle.ts`、`server/src/auth.ts`、`server/src/accounts.ts`、`server/src/accounts-cli.ts`
-- Anontraveler 自动同步：`server/src/anontraveler-client.ts`、`server/src/anontraveler-sync.ts`、`server/src/sync-anontraveler-cli.ts`
-- 服务端入口与配置：`server/src/config.ts`、`server/src/app.ts`、`server/src/index.ts`、`package.json`、`.env.example`
-- 测试：`server/test/auth.test.ts`、`server/test/accounts.test.ts`、`server/test/anontraveler-sync.test.ts`、`server/test/app.test.ts`、`server/test/config.test.ts`、`server/test/database.test.ts`、`server/test/migrations.test.ts`、`server/test/public-albums.postgres.test.ts`
-- 文档：`docs/PERMISSIONS.md`、`docs/PROJECT_STATUS.md`、`docs/NEXT_TASKS.md`、`docs/SESSION_HANDOFF.md`
+- `npm run server:test`：14 个测试文件、**190 项测试全部通过**（3 项真实 PG 条件集成测试因本地未配置 `ROCKROLL_ALBUM_TEST_DATABASE_URL` 跳过）。
+- `npm run server:build`：TypeScript 编译通过（0 错误）。
+- 全部改动保持未提交状态，未执行任何未授权 Git 提交或推送。
 
-## 验证命令和结果
+## 下一阶段入口（前端全量切源 + 双主题 UI 落地）
 
-在 Node `v20.20.2` 下执行：
-- `npm run server:test`：10 个测试文件、88 个测试通过（1 个真实 PostgreSQL 测试因未配置 `ROCKROLL_ALBUM_TEST_DATABASE_URL` 跳过）。
-- `npm run server:build`：TypeScript 编译通过。
-- `node server/dist/accounts-cli.js --help` & `node server/dist/sync-anontraveler-cli.js --help`：正常输出帮助。
-
-## 未完成事项
-
-- 当前所有改动均保留未提交，待用户审核后提交。
-- 下一开发切片：继续 Step 2.1 剩余接口（全库关键字搜索 + 管理员专辑/艺人/榜单维护 CRUD）与 Step 2.2（`/api/songs`、`/api/practice`、`/api/files`）。
+1. 先按需提交并推送本轮 Step 2.1 + 2.2 后端代码（并可顺手滚动更新香港 ECS）。
+2. 进入 **Step 2.3 + Step 3**：
+   - （可选先用 Nano Banana 生成「练琴房 / 艺人页」参考稿及 6–8 张复古黑胶缺图占位图 + 空态线条小插画）；
+   - 将前端登录、榜单/专辑、艺人、全局搜索、练琴房（曲目/练习/真实文件预览播放）全量切到自建 `/api/*`，彻底卸载 `@supabase/supabase-js` 与 Demo Mode；
+   - 按 `docs/DECISIONS.md` 决策 11 落地「纸质独立唱片志浅色默认 + 顶栏一键切换深炭黑胶暗色」双主题 UI，并将 `toolbox` 改为 `React.lazy` 懒加载移出主导航。
 
 ## 下一轮推荐提示词
 
@@ -43,13 +34,12 @@
 - docs/PROJECT_STATUS.md
 - docs/NEXT_TASKS.md
 - docs/SESSION_HANDOFF.md
+- docs/DECISIONS.md
 - docs/PERMISSIONS.md
-- server/
+- src/
 
-继续 docs/NEXT_TASKS.md 中的 Step 2.1 剩余部分（公开全库搜索 + 管理员专辑/艺人/榜单 CRUD）与 Step 2.2（个人练琴与真实文件 API）。
-不要扫描整个仓库。
-不要运行 npm install。
-不要做架构重构。
-不要执行未授权的 Git 提交或推送。
+后端 Step 2.1 & 2.2 已全部收口验收（190 passed）。本轮推进 Step 2.3（前端全量切到自建 /api/* 并彻底移除 Supabase 与 Demo Mode）与 Step 3（按 docs/DECISIONS.md 决策 11 落地纸质独立唱片志浅色默认 + 顶栏一键切换深炭黑胶暗色 UI、505 榜单左侧目录、封面网格/乐评清单双视图、专辑多榜单乐评与练琴联动，及 toolbox 懒加载隔离）。
+不要扫描无关目录。
+不要做未授权的 Git 提交或推送。
 完成后中文总结。
 ```

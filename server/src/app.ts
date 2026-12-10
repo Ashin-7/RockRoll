@@ -6,6 +6,8 @@ import Fastify, {
   type FastifyRequest,
   type FastifyServerOptions,
 } from 'fastify';
+import { registerAdminCatalogRoutes } from './admin-catalog-routes.js';
+import { createErrorPayload } from './api-errors.js';
 import {
   AnontravelerFetchError,
   createAnontravelerClient,
@@ -30,20 +32,16 @@ import {
 import type { CookieSecureMode } from './config.js';
 import type { DatabaseConnection } from './database.js';
 import { createLoginThrottle, type LoginThrottle } from './login-throttle.js';
+import { registerMediaRoutes } from './media-routes.js';
 import { verifyPassword } from './password.js';
+import { registerPracticeRoutes } from './practice-routes.js';
+import { registerPublicCatalogRoutes } from './public-catalog-routes.js';
 import { isReservedApiPath, tryServeStaticWeb } from './static-web.js';
-
-interface ApiErrorPayload {
-  error: {
-    code: string;
-    message: string;
-    requestId: string;
-  };
-}
 
 export interface ServerDependencies {
   database?: DatabaseConnection;
   webDir?: string;
+  filesDir?: string;
   cookieSecure?: CookieSecureMode;
   sessionTtlDays?: number;
   loginThrottle?: LoginThrottle;
@@ -52,10 +50,6 @@ export interface ServerDependencies {
   anontravelerSyncDelayMs?: number;
   anontravelerSyncScope?: AnontravelerSyncScope;
   now?: () => Date;
-}
-
-interface ArtistDetailParams {
-  artistId: string;
 }
 
 interface LoginBody {
@@ -74,7 +68,6 @@ interface SyncAllAnontravelerBody {
   wait?: unknown;
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_SESSION_TTL_DAYS = 30;
 const SECONDS_PER_DAY = 86_400;
 const MAX_EMAIL_LENGTH = 320;
@@ -95,16 +88,6 @@ function shouldSetSecureCookie(request: FastifyRequest, mode: CookieSecureMode):
     .toLowerCase();
 
   return firstProto === 'https' || request.protocol === 'https';
-}
-
-function createErrorPayload(requestId: string, code: string, message: string): ApiErrorPayload {
-  return {
-    error: {
-      code,
-      message,
-      requestId,
-    },
-  };
 }
 
 export async function requireAuthenticated(
@@ -190,81 +173,14 @@ export function buildServer(
     }
   });
 
-  app.get('/api/artists', async (request, reply) => {
-    if (!dependencies.database) {
-      return reply
-        .code(503)
-        .send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
-    }
-
-    return {
-      data: await dependencies.database.listPublicArtists(),
-    };
-  });
-
-  app.get<{ Params: ArtistDetailParams }>('/api/artists/:artistId', async (request, reply) => {
-    if (!uuidPattern.test(request.params.artistId)) {
-      return reply
-        .code(404)
-        .send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
-    }
-    if (!dependencies.database) {
-      return reply
-        .code(503)
-        .send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
-    }
-
-    const artist = await dependencies.database.findPublicArtistById(request.params.artistId);
-    if (!artist) {
-      return reply
-        .code(404)
-        .send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
-    }
-
-    return { data: artist };
-  });
-
-  app.register(async (albums) => {
-    albums.addHook('preHandler', async (request, reply) => {
-      const { id } = request.params as { id?: string };
-      if (id && !uuidPattern.test(id)) {
-        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Record not found'));
-      }
-      if (!dependencies.database) {
-        return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
-      }
-    });
-    albums.get('/', async () => ({ data: await dependencies.database!.listPublicAlbums() }));
-    albums.get('/collections', async () => ({ data: await dependencies.database!.listAlbumCollectionOptions() }));
-    albums.get<{ Params: { id: string } }>('/:id', async (request, reply) => {
-      const data = await dependencies.database!.findPublicAlbum(request.params.id);
-      return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Album not found'));
-    });
-    albums.get<{
-      Params: { id: string };
-      Querystring: { pageIndex?: number; pageSize?: number; style?: string };
-    }>('/collections/:id', {
-      schema: { querystring: {
-        type: 'object',
-        dependencies: { pageIndex: ['pageSize'] },
-        properties: {
-          pageIndex: { type: 'integer', minimum: 0, maximum: 2147483647 },
-          pageSize: { type: 'integer', minimum: 1, maximum: 500 },
-          style: { type: 'string' },
-        },
-      } },
-    }, async (request, reply) => {
-      const { pageIndex = 0, pageSize, style = '' } = request.query;
-      const data = await dependencies.database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, style.trim());
-      return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
-    });
-  }, { prefix: '/api/albums' });
+  registerPublicCatalogRoutes(app, dependencies.database);
 
   app.addHook('onRequest', async (request, reply) => {
     const routeUrl = request.routeOptions.url;
     if (
       routeUrl === '/health'
       || routeUrl === '/health/database'
+      || routeUrl === '/api/search'
       || routeUrl === '/api/auth/login'
       || routeUrl === '/api/auth/logout'
       || (dependencies.webDir && !routeUrl && !isReservedApiPath(request.url))
@@ -306,6 +222,9 @@ export function buildServer(
       throw error;
     }
   });
+
+  registerPracticeRoutes(app, requireAuthenticated, dependencies.database);
+  registerMediaRoutes(app, requireAuthenticated, dependencies.database, dependencies.filesDir);
 
   app.post<{ Body: LoginBody }>('/api/auth/login', async (request, reply) => {
     reply.header('cache-control', 'no-store');
@@ -451,6 +370,8 @@ export function buildServer(
   app.get('/auth/session', { preHandler: requireAuthenticated }, async (request) => ({
     data: request.authContext,
   }));
+
+  registerAdminCatalogRoutes(app, requireAdmin, dependencies.database);
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',

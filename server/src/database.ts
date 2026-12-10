@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import type { SyncSqlClient, SyncTransactionRunner } from './anontraveler-sync.js';
 import { publicAlbumQueries } from './public-albums.js';
+import { publicCatalogQueries } from './public-catalog.js';
 
 export type DatabaseUserRole = 'user' | 'admin';
 
@@ -29,25 +30,14 @@ export interface CreateSessionInput {
   expiresAt: Date;
 }
 
-export interface PublicArtistRecord {
-  id: string;
-  name: string;
-  country: string | null;
-  beginYear: number | null;
-  endYear: number | null;
-  notes: string;
-}
-
 export interface DatabaseConnection
-  extends ReturnType<typeof publicAlbumQueries>, SyncTransactionRunner {
+  extends ReturnType<typeof publicAlbumQueries>, ReturnType<typeof publicCatalogQueries>, SyncTransactionRunner {
   ping(): Promise<void>;
   findSessionByTokenHash(tokenHash: Buffer): Promise<SessionRecord | undefined>;
   findAuthUserByEmail(normalizedEmail: string): Promise<AuthUserLoginRecord | undefined>;
   findPrimaryAdminUserId(): Promise<string | undefined>;
   createSession(input: CreateSessionInput): Promise<void>;
   revokeSessionByTokenHash(tokenHash: Buffer): Promise<boolean>;
-  listPublicArtists(): Promise<PublicArtistRecord[]>;
-  findPublicArtistById(artistId: string): Promise<PublicArtistRecord | undefined>;
   close(): Promise<void>;
 }
 
@@ -69,26 +59,6 @@ interface AuthUserLoginRow {
   password_hash: string | null;
 }
 
-interface PublicArtistRow {
-  id: string;
-  name: string;
-  country: string | null;
-  begin_year: number | null;
-  end_year: number | null;
-  notes: string;
-}
-
-function mapPublicArtist(row: PublicArtistRow): PublicArtistRecord {
-  return {
-    id: row.id,
-    name: row.name,
-    country: row.country,
-    beginYear: row.begin_year,
-    endYear: row.end_year,
-    notes: row.notes,
-  };
-}
-
 export function createPostgresDatabase(connectionString: string): DatabaseConnection {
   const pool = new Pool({
     connectionString,
@@ -100,6 +70,7 @@ export function createPostgresDatabase(connectionString: string): DatabaseConnec
 
   return {
     ...publicAlbumQueries(pool),
+    ...publicCatalogQueries(pool),
     async ping() {
       await pool.query('select 1');
     },
@@ -203,28 +174,6 @@ export function createPostgresDatabase(connectionString: string): DatabaseConnec
       `, [tokenHash]);
 
       return (result.rowCount ?? result.rows.length) > 0;
-    },
-    async listPublicArtists() {
-      const result = await pool.query<PublicArtistRow>(`
-        select id, name, country, begin_year, end_year, notes
-        from public.artists
-        where visibility = 'public'
-        order by updated_at desc, id
-      `);
-
-      return result.rows.map(mapPublicArtist);
-    },
-    async findPublicArtistById(artistId) {
-      const result = await pool.query<PublicArtistRow>(`
-        select id, name, country, begin_year, end_year, notes
-        from public.artists
-        where id = $1
-          and visibility = 'public'
-        limit 1
-      `, [artistId]);
-      const row = result.rows[0];
-
-      return row ? mapPublicArtist(row) : undefined;
     },
     async close() {
       await pool.end();

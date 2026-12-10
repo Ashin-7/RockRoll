@@ -23,6 +23,7 @@ const app = buildServer(
   {
     database,
     webDir: config.webDir,
+    filesDir: config.filesDir,
     cookieSecure: config.cookieSecure,
     sessionTtlDays: config.sessionTtlDays,
     anontravelerSyncManager,

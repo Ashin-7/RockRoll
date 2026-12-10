@@ -10,6 +10,7 @@ describe('server config', () => {
       port: 8787,
       databaseUrl: undefined,
       webDir: undefined,
+      filesDir: undefined,
       cookieSecure: 'auto',
       sessionTtlDays: 30,
       anontravelerSyncIntervalHours: 0,
@@ -49,6 +50,11 @@ describe('server config', () => {
 
   it('loads an optional static web directory', () => {
     expect(loadServerConfig({ ROCKROLL_WEB_DIR: ' /app/dist ' }).webDir).toBe('/app/dist');
+  });
+
+  it('loads an optional private file directory', () => {
+    expect(loadServerConfig({ ROCKROLL_FILES_DIR: ' /data/rockroll/files ' }).filesDir)
+      .toBe('/data/rockroll/files');
   });
 
   it('loads the PostgreSQL URL without logging or transforming credentials', () => {

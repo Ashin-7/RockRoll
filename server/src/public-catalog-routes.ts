@@ -1,0 +1,107 @@
+import type { FastifyInstance } from 'fastify';
+import { createErrorPayload } from './api-errors.js';
+import type { DatabaseConnection } from './database.js';
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const defaultLimit = 20;
+const maxLimit = 50;
+const maxOffset = 2_147_483_647;
+
+function queryInteger(value: unknown, minimum: number, maximum: number): number | undefined {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
+  const number = Number(value);
+  return number >= minimum && number <= maximum ? number : undefined;
+}
+
+function queryText(value: unknown): string | undefined {
+  if (value === undefined) return '';
+  return typeof value === 'string' && !value.includes('\u0000') ? value.trim() : undefined;
+}
+
+export function registerPublicCatalogRoutes(app: FastifyInstance, database?: DatabaseConnection): void {
+  app.get<{ Querystring: { q?: unknown; limit?: unknown } }>('/api/search', async (request, reply) => {
+    const query = queryText(request.query.q);
+    const limit = request.query.limit === undefined
+      ? defaultLimit : queryInteger(request.query.limit, 1, maxLimit);
+
+    if (!query || limit === undefined) {
+      return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'q is required and limit must be an integer between 1 and 50'));
+    }
+    if (!database) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    return { data: await database.searchPublicCatalog(query, limit) };
+  });
+
+  app.get<{ Querystring: { q?: unknown; limit?: unknown; offset?: unknown } }>('/api/artists', async (request, reply) => {
+    const { q, limit: rawLimit, offset: rawOffset } = request.query;
+    const query = queryText(q);
+    const limit = rawLimit === undefined ? defaultLimit : queryInteger(rawLimit, 1, maxLimit);
+    const offset = rawOffset === undefined ? 0 : queryInteger(rawOffset, 0, maxOffset);
+    if (query === undefined || limit === undefined || offset === undefined) {
+      return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid artist search or pagination parameters'));
+    }
+    if (!database) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    const artists = q === undefined && rawLimit === undefined && rawOffset === undefined
+      ? await database.listPublicArtists()
+      : await database.listPublicArtists(query, limit, offset);
+    return { data: artists };
+  });
+
+  app.get<{ Params: { artistId: string } }>('/api/artists/:artistId', async (request, reply) => {
+    if (!uuidPattern.test(request.params.artistId)) {
+      return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
+    }
+    if (!database) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    const artist = await database.findPublicArtistById(request.params.artistId);
+    return artist ? { data: artist } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
+  });
+
+  app.register(async (albums) => {
+    albums.addHook('preHandler', async (request, reply) => {
+      const { id } = request.params as { id?: string };
+      if (id && !uuidPattern.test(id)) {
+        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Record not found'));
+      }
+      if (!database) {
+        return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+      }
+    });
+    albums.get('/', async () => ({ data: await database!.listPublicAlbums() }));
+    albums.get<{ Querystring: { q?: unknown } }>('/collections', async (request, reply) => {
+      const query = queryText(request.query.q);
+      if (query === undefined) {
+        return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid collection search parameter'));
+      }
+      const collections = query
+        ? await database!.listAlbumCollectionOptions(query) : await database!.listAlbumCollectionOptions();
+      return { data: collections };
+    });
+    albums.get<{ Params: { id: string } }>('/:id', async (request, reply) => {
+      const data = await database!.findPublicAlbum(request.params.id);
+      return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Album not found'));
+    });
+    albums.get<{
+      Params: { id: string };
+      Querystring: { pageIndex?: number; pageSize?: number; style?: string };
+    }>('/collections/:id', {
+      schema: { querystring: {
+        type: 'object',
+        dependencies: { pageIndex: ['pageSize'] },
+        properties: {
+          pageIndex: { type: 'integer', minimum: 0, maximum: 2147483647 },
+          pageSize: { type: 'integer', minimum: 1, maximum: 500 },
+          style: { type: 'string' },
+        },
+      } },
+    }, async (request, reply) => {
+      const { pageIndex = 0, pageSize, style = '' } = request.query;
+      const data = await database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, style.trim());
+      return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
+    });
+  }, { prefix: '/api/albums' });
+}
