@@ -10,9 +10,11 @@ describe('public album reads', () => {
   it('serves collection options and forwards style and page to the database', async () => {
     const database = createPostgresDatabase('postgresql://localhost/unused');
     const collection = { id, title: 'Top records', source: 'anontraveler', sourceUrl: 'https://example.invalid/rank', description: '' };
+    const publicCollection = { ...collection, sourceUrl: '' };
     const collectionPage = {
       ...collection, description: '完整榜单介绍', albums: [], availableStyles: ['Jazz'], totalAlbumCount: 0,
     };
+    const publicCollectionPage = { ...collectionPage, sourceUrl: '' };
     const options = vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 5 }]);
     const detail = vi.spyOn(database, 'findAlbumCollection').mockResolvedValueOnce(collectionPage).mockResolvedValueOnce(undefined);
     const app = buildServer({}, { database });
@@ -20,14 +22,14 @@ describe('public album reads', () => {
       const directory = await app.inject('/api/albums/collections?catalogRevision=updated');
       expect(directory.statusCode).toBe(200);
       expect(directory.headers['cache-control']).toBe(publicCacheControl);
-      expect(directory.json().data).toEqual([{ ...collection, albumCount: 5 }]);
+      expect(directory.json().data).toEqual([{ ...publicCollection, albumCount: 5 }]);
       expect((await app.inject('/api/albums/collections?q=%20Top%20')).statusCode).toBe(200);
       expect(options.mock.calls).toEqual([[], ['Top']]);
       const url = '/api/albums/collections/' + id;
       const response = await app.inject(url + '?pageIndex=1&pageSize=25&style=Jazz&catalogRevision=updated');
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe(publicCacheControl);
-      expect(response.json().data).toEqual(collectionPage);
+      expect(response.json().data).toEqual(publicCollectionPage);
       expect(detail).toHaveBeenCalledWith(id, 1, 25, 'Jazz');
       const invalidPage = await app.inject(url + '?pageSize=-1');
       expect(invalidPage.statusCode).toBe(400);
@@ -144,6 +146,62 @@ describe('public catalog routes', () => {
       expect(response.json().data).toEqual({ ...artist, albums });
       expect((await app.inject('/api/artists/' + id)).statusCode).toBe(404);
       expect((await app.inject('/api/artists/invalid')).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('pins the featured collection ahead of updated_at ordering in the directory SQL', async () => {
+    const query = vi.fn(async () => ({ rows: [] }));
+    const { publicAlbumQueries } = await import('../src/public-albums.js');
+    await publicAlbumQueries({ query } as never).listAlbumCollectionOptions();
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain('case when c.source_url = $2 or c.title = $3 then 0 else 1 end');
+    expect(params).toEqual([
+      null,
+      'https://www.anontraveler.com/rank/version/5e9fb16311ee091e615c2a7f',
+      '郭佳 的 新人入门必了解的通俗音乐坐标专辑',
+    ]);
+  });
+
+  it('exposes collection sourceUrl only to authenticated admins and hides it from regular users', async () => {
+    const database = createPostgresDatabase('postgresql://localhost/unused');
+    const collection = { id, title: 'Top records', source: 'anontraveler', sourceUrl: 'https://example.invalid/rank', description: '' };
+    const collectionPage = { ...collection, albums: [], availableStyles: [], totalAlbumCount: 0 };
+    vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 1 }]);
+    vi.spyOn(database, 'findAlbumCollection').mockResolvedValue(collectionPage);
+    vi.spyOn(database, 'findSessionByTokenHash').mockImplementation(async () => ({
+      sessionId: id,
+      userId: id,
+      email: 'admin@example.invalid',
+      displayName: 'Admin',
+      role: currentRole,
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+    }));
+    let currentRole: 'user' | 'admin' = 'user';
+    const app = buildServer({}, { database });
+    try {
+      const userDir = await app.inject({ url: '/api/albums/collections', headers: { authorization: 'Bearer user-token' } });
+      expect(userDir.statusCode).toBe(200);
+      expect(userDir.headers['cache-control']).toBe(publicCacheControl);
+      expect(userDir.json().data[0].sourceUrl).toBe('');
+
+      const userDetail = await app.inject({ url: '/api/albums/collections/' + id, headers: { authorization: 'Bearer user-token' } });
+      expect(userDetail.statusCode).toBe(200);
+      expect(userDetail.json().data.sourceUrl).toBe('');
+
+      currentRole = 'admin';
+      const adminDir = await app.inject({ url: '/api/albums/collections', headers: { authorization: 'Bearer admin-token' } });
+      expect(adminDir.statusCode).toBe(200);
+      expect(adminDir.headers['cache-control']).toBe('private, no-store');
+      expect(adminDir.json().data[0].sourceUrl).toBe('https://example.invalid/rank');
+
+      const adminDetail = await app.inject({ url: '/api/albums/collections/' + id, headers: { authorization: 'Bearer admin-token' } });
+      expect(adminDetail.statusCode).toBe(200);
+      expect(adminDetail.headers['cache-control']).toBe('private, no-store');
+      expect(adminDetail.json().data.sourceUrl).toBe('https://example.invalid/rank');
     } finally {
       await app.close();
     }

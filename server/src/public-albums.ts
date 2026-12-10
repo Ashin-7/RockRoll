@@ -43,6 +43,9 @@ const publicAlbumsFrom = `
   where a.visibility = 'public'`;
 
 const collectionFields = 'id, title, description, source, source_url as "sourceUrl"';
+// 站长指定的默认首页置顶榜单，避免定时同步刷新其他榜单 updated_at 后改变首位。
+const pinnedCollectionSourceUrl = 'https://www.anontraveler.com/rank/version/5e9fb16311ee091e615c2a7f';
+const pinnedCollectionTitle = '郭佳 的 新人入门必了解的通俗音乐坐标专辑';
 export const collectionAlbumCount = `(
   select count(*)::int
   from public.archive_items i
@@ -84,8 +87,11 @@ export function publicAlbumQueries(pool: Pick<Pool, 'query'>) {
           group by i.collection_id
         ) counts on counts.collection_id = c.id
         where $1::text is null or c.title ilike $1 escape '!'
-        order by c.updated_at desc, c.id
-      `, [query ? catalogSearchPattern(query) : null])).rows;
+        order by
+          case when c.source_url = $2 or c.title = $3 then 0 else 1 end,
+          c.updated_at desc,
+          c.id
+      `, [query ? catalogSearchPattern(query) : null, pinnedCollectionSourceUrl, pinnedCollectionTitle])).rows;
     },
     async findAlbumCollection(id: string, pageIndex: number, pageSize: number | null, style: string): Promise<CollectionPage | undefined> {
       const result = await pool.query<CollectionPage>(`

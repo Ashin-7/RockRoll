@@ -44,9 +44,16 @@ it('supports searching inside the style dropdown and clearing the active style',
   expect(screen.getByRole('button', { name: '曲风筛选' })).toHaveTextContent('全部');
 });
 
-it.each(['user', 'admin'] as const)('only exposes sync to the admin role (%s)', async role => {
-  vi.stubGlobal('fetch', vi.fn(async (path: string) => dataResponse(path.endsWith('/status') ? { state: 'idle' } : [])));
+it.each(['user', 'admin'] as const)('only exposes sync and source links to the admin role (%s)', async role => {
+  const withSource = { ...collection, sourceUrl: 'https://example.invalid/rank' };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path.endsWith('/status')) return dataResponse({ state: 'idle' });
+    if (path.startsWith('/api/albums/collections?')) return dataResponse([withSource]);
+    if (path === '/api/albums/collections') return dataResponse([withSource]);
+    return dataResponse({ ...withSource, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 1 });
+  }));
   render(<AlbumListPage collectionId={null} session={{ id: 'account', email: '', displayName: null, role }} />);
-  await screen.findByText('暂无公开榜单。');
+  await screen.findByText('#03');
   expect(Boolean(screen.queryByRole('button', { name: '同步 Anontraveler 榜单' }))).toBe(role === 'admin');
+  expect(Boolean(screen.queryByRole('link', { name: '查看来源 ↗' }))).toBe(role === 'admin');
 });

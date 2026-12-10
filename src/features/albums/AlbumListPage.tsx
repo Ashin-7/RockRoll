@@ -14,12 +14,12 @@ import './AlbumListPage.css';
 
 const pageSize = 30;
 
-function CollectionPage({ id, option, signedIn, reviews, onViewChange, revision }: {
-  id: string; option?: AlbumCollectionOption; signedIn: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
+function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision }: {
+  id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
 }) {
   const [filter, setFilter] = useState({ style: '', page: 0 });
   const { style, page } = filter;
-  const load = useCallback(() => getAlbumCollectionById(id, page, pageSize, style), [id, page, style, revision]);
+  const load = useCallback(() => getAlbumCollectionById(id, page, pageSize, style), [id, page, style, revision, isAdmin]);
   const { data, loading, error } = useApiData(load);
   const [lastData, setLastData] = useState(data);
   if (data && data !== lastData) setLastData(data);
@@ -31,7 +31,7 @@ function CollectionPage({ id, option, signedIn, reviews, onViewChange, revision 
       <h1>{header.title}</h1>
       <p className="muted">
         {option?.albumCount ?? (data ?? lastData)?.totalAlbumCount ?? 0} 张专辑
-        {/^https?:\/\//i.test(header.sourceUrl) && <> · <a href={header.sourceUrl} target="_blank" rel="noreferrer">查看来源 ↗</a></>}
+        {isAdmin && /^https?:\/\//i.test(header.sourceUrl) && <> · <a href={header.sourceUrl} target="_blank" rel="noreferrer">查看来源 ↗</a></>}
       </p>
       {header.description && <details><summary>榜单简介</summary><p className="review-text">{header.description}</p></details>}
     </header>}
@@ -63,7 +63,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [reviews, setReviews] = useState(false);
   const [revision, setRevision] = useState(0);
-  const load = useCallback(() => listAlbumCollectionOptions(), [revision]);
+  const isAdmin = session?.role === 'admin';
+  const load = useCallback(() => listAlbumCollectionOptions(), [revision, isAdmin]);
   const { data, loading, error } = useApiData(load);
   const id = collectionId ?? data?.[0]?.id ?? '';
   const directory = data?.filter(collection => collection.title.toLowerCase().includes(query.trim().toLowerCase()));
@@ -74,7 +75,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   }, []);
 
   return <>
-    {session?.role === 'admin' && <CollectionSync onSynced={refresh} />}
+    {isAdmin && <CollectionSync onSynced={refresh} />}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">
         <Button className="collection-directory__toggle" variant="secondary" aria-expanded={directoryOpen}
@@ -97,7 +98,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
         </div>
       </aside>
       {id ? <CollectionPage key={id} id={id} option={data?.find(collection => collection.id === id)}
-        signedIn={Boolean(session)} reviews={reviews} onViewChange={setReviews} revision={revision} />
+        signedIn={Boolean(session)} isAdmin={isAdmin} reviews={reviews} onViewChange={setReviews} revision={revision} />
         : <section><h1>榜单</h1>{loading ? <p role="status">正在加载榜单…</p> : <p>{error || '暂无公开榜单。'}</p>}</section>}
     </div>
   </>;

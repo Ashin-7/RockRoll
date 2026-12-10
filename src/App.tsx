@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { getPracticeTab, getRouteForHash, getRouteId } from './app/routes';
 import { AppShell } from './app/shell/AppShell';
 import { readTheme, themeStorageKey } from './config/env';
+import { clearAlbumCatalogCache } from './features/albums/albums.service';
 import { AlbumListPage } from './features/albums/AlbumListPage';
 import { AlbumDetailPage } from './features/albums/AlbumDetailPage';
 import { ArtistListPage } from './features/artists/ArtistListPage';
@@ -48,7 +49,11 @@ export default function App() {
   useEffect(() => {
     let active = true;
     getCurrentSession().then(
-      session => { if (active) setSession(current => current === undefined ? session : current); },
+      session => {
+        if (!active) return;
+        if (session?.role === 'admin') clearAlbumCatalogCache({ refreshHttpCache: true });
+        setSession(current => current === undefined ? session : current);
+      },
       error => {
         if (!active) return;
         setSessionError(errorMessage(error));
@@ -72,6 +77,7 @@ export default function App() {
     setSigningOut(true);
     try {
       await signOut();
+      clearAlbumCatalogCache({ refreshHttpCache: true });
       setSession(null);
     } catch (error) {
       setSessionError(errorMessage(error));
@@ -81,6 +87,7 @@ export default function App() {
   }
 
   function handleSignIn(nextSession: AuthSession) {
+    clearAlbumCatalogCache({ refreshHttpCache: true });
     setSession(nextSession);
     setSessionError('');
     window.location.hash = previousPage.current;

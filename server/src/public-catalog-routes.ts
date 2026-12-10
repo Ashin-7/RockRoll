@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorPayload } from './api-errors.js';
+import { resolveRequestSession } from './auth.js';
 import type { DatabaseConnection } from './database.js';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -9,11 +10,28 @@ const maxOffset = 2_147_483_647;
 
 const publicCache = {
   async onSend(_request: FastifyRequest, reply: FastifyReply) {
-    if (reply.statusCode === 200) {
+    if (reply.statusCode === 200 && !reply.getHeader('cache-control')) {
       reply.header('cache-control', 'public, max-age=60, stale-while-revalidate=300');
     }
   },
 };
+
+// 榜单来源链接仅向管理员暴露；匿名/普通用户或过期会话均脱敏且不阻断公开读取。
+async function isAdminCatalogRequest(request: FastifyRequest, database?: DatabaseConnection): Promise<boolean> {
+  if (!request.headers.cookie && !request.headers.authorization) return false;
+  try {
+    const resolved = await resolveRequestSession(
+      {
+        cookie: request.headers.cookie,
+        authorization: request.headers.authorization,
+      },
+      database,
+    );
+    return resolved.authContext.kind === 'authenticated' && resolved.authContext.role === 'admin';
+  } catch {
+    return false;
+  }
+}
 
 function queryInteger(value: unknown, minimum: number, maximum: number): number | undefined {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
@@ -85,9 +103,14 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
       if (query === undefined) {
         return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid collection search parameter'));
       }
+      const isAdmin = await isAdminCatalogRequest(request, database);
       const collections = query
         ? await database!.listAlbumCollectionOptions(query) : await database!.listAlbumCollectionOptions();
-      return { data: collections };
+      if (isAdmin) {
+        reply.header('cache-control', 'private, no-store');
+        return { data: collections };
+      }
+      return { data: collections.map((collection) => ({ ...collection, sourceUrl: '' })) };
     });
     albums.get<{ Params: { id: string } }>('/:id', publicCache, async (request, reply) => {
       const data = await database!.findPublicAlbum(request.params.id);
@@ -109,8 +132,16 @@ export function registerPublicCatalogRoutes(app: FastifyInstance, database?: Dat
       } },
     }, async (request, reply) => {
       const { pageIndex = 0, pageSize, style = '' } = request.query;
+      const isAdmin = await isAdminCatalogRequest(request, database);
       const data = await database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, style.trim());
-      return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
+      if (!data) {
+        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
+      }
+      if (isAdmin) {
+        reply.header('cache-control', 'private, no-store');
+        return { data };
+      }
+      return { data: { ...data, sourceUrl: '' } };
     });
   }, { prefix: '/api/albums' });
 }
