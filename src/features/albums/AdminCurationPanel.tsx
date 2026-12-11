@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Textarea } from '../../components/ui';
 import { AlbumCover } from '../../components/ui/AlbumCover';
-import type { CurationAlbum } from './admin-curation.service';
+import { buildAdminCoverPreviewUrl, type CurationAlbum } from './admin-curation.service';
 
 export function AdminCurationPanel({ title, drawer, className, busy, onClose, children, footer }: {
   title: string; drawer?: boolean; className?: string; busy: boolean; onClose: () => void;
@@ -41,7 +41,7 @@ export function AdminCurationPanel({ title, drawer, className, busy, onClose, ch
 
 export function CurationAlbumLabel({ album }: { album: Omit<CurationAlbum, 'id' | 'styles'> }) {
   return <div className="curation-album">
-    <AlbumCover url={album.coverUrl} />
+    <AlbumCover url={buildAdminCoverPreviewUrl(album.coverUrl)} />
     <div>
       <strong>{album.title}</strong>
       <span className="muted">{album.artistName}{album.releaseYear !== null && ' · ' + album.releaseYear}</span>

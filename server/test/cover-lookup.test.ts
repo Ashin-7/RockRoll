@@ -53,6 +53,9 @@ describe('cover lookup', () => {
       if (url.startsWith('https://itunes.apple.com/')) {
         return jsonResponse({ results: [] });
       }
+      if (url.startsWith('https://m.douban.com/')) {
+        return jsonResponse({ subjects: { items: [] } });
+      }
       if (url.startsWith('https://musicbrainz.org/')) {
         return jsonResponse({
           'release-groups': [
@@ -116,5 +119,72 @@ describe('cover lookup', () => {
         source: 'itunes',
       },
     ]);
+  });
+
+  it('prefers Douban music for CJK albums and upgrades cover URL to large size', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toContain('https://m.douban.com/rexxar/api/v2/search');
+      return jsonResponse({
+        subjects: {
+          items: [
+            {
+              target_type: 'book',
+              target: {
+                title: '悲歌欢唱',
+                card_subtitle: '其他作者 / 2020',
+                cover_url: 'https://img9.doubanio.com/view/subject/s/public/s999.jpg',
+              },
+            },
+            {
+              target_type: 'music',
+              target: {
+                title: '悲歌欢唱',
+                card_subtitle: '苏紫旭&The Paramecia / 2026',
+                cover_url: 'https://img3.doubanio.com/view/subject/s/public/s35498218.jpg',
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    const result = await lookupSingleAlbumCover(
+      { title: '悲歌欢唱', artistName: '苏紫旭 & The Paramecia', releaseYear: 2026 },
+      fetchMock,
+    );
+
+    expect(result.source).toBe('douban');
+    expect(result.coverUrl).toBe('https://img3.doubanio.com/view/subject/l/public/s35498218.jpg');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to iTunes CN/TW with CJK character overlap when Douban misses', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.startsWith('https://m.douban.com/')) {
+        return jsonResponse({ subjects: { items: [] } });
+      }
+      if (url.includes('country=CN')) {
+        return jsonResponse({ results: [] });
+      }
+      if (url.includes('country=TW')) {
+        return jsonResponse({
+          results: [{
+            collectionName: '我等就來唱山歌',
+            artistName: '交工樂隊',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/tw/100x100bb.jpg',
+            releaseDate: '1999-01-01T00:00:00Z',
+          }],
+        });
+      }
+      throw new Error('Unexpected url ' + url);
+    });
+
+    const result = await lookupSingleAlbumCover(
+      { title: '我等就来唱山歌', artistName: '交工乐队', releaseYear: 1999 },
+      fetchMock,
+    );
+
+    expect(result.source).toBe('itunes');
+    expect(result.coverUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/tw/600x600bb.jpg');
   });
 });

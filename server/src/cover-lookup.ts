@@ -7,7 +7,7 @@ export interface CoverLookupQuery {
 export interface CoverLookupResult {
   coverUrl: string;
   candidates: string[];
-  source: 'itunes' | 'coverartarchive' | 'none';
+  source: 'douban' | 'itunes' | 'coverartarchive' | 'none';
 }
 
 export type CoverLookupFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -35,8 +35,24 @@ interface CoverArtArchiveResponse {
   }[];
 }
 
+interface DoubanSearchResponse {
+  subjects?: {
+    items?: {
+      target_type?: string;
+      target?: {
+        title?: string;
+        card_subtitle?: string;
+        year?: string;
+        cover_url?: string;
+      };
+    }[];
+  };
+}
+
 const REQUEST_TIMEOUT_MS = 5_000;
 const USER_AGENT = 'RockRoll/1.0 (https://github.com/rockroll-music)';
+const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const CJK_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 
 function normalizeForMatch(value: string): string {
   return value
@@ -49,6 +65,16 @@ function normalizeForMatch(value: string): string {
 }
 
 function tokenOverlap(left: string, right: string): number {
+  if (CJK_PATTERN.test(left) || CJK_PATTERN.test(right)) {
+    const a = new Set([...left.replace(/\s+/g, '')]);
+    const b = new Set([...right.replace(/\s+/g, '')]);
+    if (!a.size || !b.size) return 0;
+    let shared = 0;
+    for (const ch of a) {
+      if (b.has(ch)) shared++;
+    }
+    return shared / Math.max(a.size, b.size);
+  }
   const a = new Set(left.split(' ').filter(Boolean));
   const b = new Set(right.split(' ').filter(Boolean));
   if (!a.size || !b.size) return 0;
@@ -127,10 +153,64 @@ async function fetchJson<T>(fetchImpl: CoverLookupFetch, url: string, headers?: 
   }
 }
 
-async function lookupFromItunes(query: CoverLookupQuery, fetchImpl: CoverLookupFetch): Promise<string[]> {
-  const term = [query.artistName.trim(), query.title.trim()].filter(Boolean).join(' ');
-  if (!term) return [];
-  const url = 'https://itunes.apple.com/search?media=music&entity=album&limit=8&term=' + encodeURIComponent(term);
+function upgradeDoubanArtwork(url: string): string {
+  const secure = url.replace(/^http:\/\//i, 'https://');
+  return secure.replace(/\/view\/subject\/[sm]\/public\//i, '/view/subject/l/public/');
+}
+
+function parseDoubanSubtitle(subtitle?: string, yearField?: string): { artist: string; year: number | null } {
+  const parts = (subtitle ?? '').split('/').map(part => part.trim()).filter(Boolean);
+  let year = parseReleaseYear(yearField);
+  const artistParts: string[] = [];
+  for (const part of parts) {
+    const parsedYear = parseReleaseYear(part);
+    if (parsedYear && /^\d{4}(?:-\d{1,2}(?:-\d{1,2})?)?$/.test(part)) {
+      if (!year) year = parsedYear;
+      continue;
+    }
+    artistParts.push(part);
+  }
+  return { artist: artistParts[0] ?? '', year };
+}
+
+async function searchDoubanTerm(query: CoverLookupQuery, term: string, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const url = 'https://m.douban.com/rexxar/api/v2/search?q=' + encodeURIComponent(term) + '&type=music';
+  const payload = await fetchJson<DoubanSearchResponse>(fetchImpl, url, {
+    'user-agent': BROWSER_USER_AGENT,
+    referer: 'https://m.douban.com/search/',
+    accept: 'application/json',
+  });
+  const items = payload?.subjects?.items ?? [];
+  if (!items.length) return [];
+
+  const ranked = items
+    .map(item => {
+      if (item.target_type !== 'music' || !item.target?.cover_url) return null;
+      const { artist, year } = parseDoubanSubtitle(item.target.card_subtitle, item.target.year);
+      const score = scoreCandidate(query, item.target.title ?? '', artist, year);
+      if (score < 55) return null;
+      const upgraded = upgradeDoubanArtwork(item.target.cover_url);
+      return isHttpUrl(upgraded) ? { url: upgraded, score } : null;
+    })
+    .filter((entry): entry is { url: string; score: number } => entry !== null)
+    .sort((a, b) => b.score - a.score);
+
+  return [...new Set(ranked.map(entry => entry.url))].slice(0, 5);
+}
+
+async function lookupFromDouban(query: CoverLookupQuery, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const title = query.title.trim();
+  const artist = query.artistName.trim();
+  if (!title) return [];
+  const fullTerm = [artist, title].filter(Boolean).join(' ');
+  const first = await searchDoubanTerm(query, fullTerm, fetchImpl);
+  if (first.length || !artist) return first;
+  return searchDoubanTerm(query, title, fetchImpl);
+}
+
+async function searchItunes(query: CoverLookupQuery, term: string, country: string | undefined, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const countryParam = country ? `&country=${encodeURIComponent(country)}` : '';
+  const url = `https://itunes.apple.com/search?media=music&entity=album&limit=8${countryParam}&term=` + encodeURIComponent(term);
   const payload = await fetchJson<{ results?: ItunesAlbumResult[] }>(fetchImpl, url);
   if (!payload?.results?.length) return [];
 
@@ -152,6 +232,19 @@ async function lookupFromItunes(query: CoverLookupQuery, fetchImpl: CoverLookupF
     .sort((a, b) => b.score - a.score);
 
   return [...new Set(ranked.map(entry => entry.url))].slice(0, 5);
+}
+
+async function lookupFromItunes(query: CoverLookupQuery, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const term = [query.artistName.trim(), query.title.trim()].filter(Boolean).join(' ');
+  if (!term) return [];
+  if (CJK_PATTERN.test(term)) {
+    for (const country of ['CN', 'TW']) {
+      const found = await searchItunes(query, term, country, fetchImpl);
+      if (found.length) return found;
+    }
+    return [];
+  }
+  return searchItunes(query, term, undefined, fetchImpl);
 }
 
 function escapeLuceneTerm(value: string): string {
@@ -206,9 +299,17 @@ export async function lookupSingleAlbumCover(
   query: CoverLookupQuery,
   fetchImpl: CoverLookupFetch = fetch,
 ): Promise<CoverLookupResult> {
-  const itunes = await lookupFromItunes(query, fetchImpl);
-  if (itunes.length) {
-    return { coverUrl: itunes[0], candidates: itunes, source: 'itunes' };
+  const hasCjk = CJK_PATTERN.test(query.title + ' ' + query.artistName);
+  if (hasCjk) {
+    const douban = await lookupFromDouban(query, fetchImpl);
+    if (douban.length) return { coverUrl: douban[0], candidates: douban, source: 'douban' };
+    const itunes = await lookupFromItunes(query, fetchImpl);
+    if (itunes.length) return { coverUrl: itunes[0], candidates: itunes, source: 'itunes' };
+  } else {
+    const itunes = await lookupFromItunes(query, fetchImpl);
+    if (itunes.length) return { coverUrl: itunes[0], candidates: itunes, source: 'itunes' };
+    const douban = await lookupFromDouban(query, fetchImpl);
+    if (douban.length) return { coverUrl: douban[0], candidates: douban, source: 'douban' };
   }
   const caa = await lookupFromCoverArtArchive(query, fetchImpl);
   if (caa.length) {

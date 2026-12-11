@@ -147,14 +147,23 @@ async function readImage(response: Response, maxBytes: number, signal: AbortSign
   return Buffer.concat(chunks, size);
 }
 
+function isDoubanImageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return host === 'doubanio.com' || host.endsWith('.doubanio.com');
+}
+
 async function downloadCover(url: URL, fetchImpl: CoverFetch, maxBytes: number, signal: AbortSignal) {
   for (let redirects = 0; ; redirects += 1) {
+    const douban = isDoubanImageHost(url.hostname);
     const response = await fetchImpl(url.href, {
       redirect: 'manual',
       headers: {
         accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
         'accept-encoding': 'identity',
-        'user-agent': 'RockRoll/1.0',
+        'user-agent': douban
+          ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          : 'RockRoll/1.0',
+        ...(douban ? { referer: 'https://music.douban.com/' } : {}),
       },
       signal,
     });

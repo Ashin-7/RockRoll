@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { Button, Field, Input, Textarea } from '../../components/ui';
 import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCover';
 import { errorMessage } from '../../lib/api';
-import { lookupCurationCovers, updateAdminAlbum, type CoverLookupResult } from './admin-curation.service';
+import { buildAdminCoverPreviewUrl, lookupCurationCovers, updateAdminAlbum, type CoverLookupResult } from './admin-curation.service';
 import { AdminCurationPanel } from './AdminCurationPanel';
 import type { AlbumDetail, AlbumType } from './album.types';
 import { clearAlbumCatalogCache } from './albums.service';
@@ -10,7 +10,7 @@ import './AdminCuration.css';
 
 type FieldErrors = { title?: string; releaseYear?: string; coverUrl?: string };
 
-const coverSources = { itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
+const coverSources = { douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
 
 function isHttpCover(url: string): boolean {
   try {
@@ -33,7 +33,7 @@ function CoverCandidate({ url, source, index, selected, onSelect }: {
         setSize(`${image.naturalWidth} × ${image.naturalHeight}`);
       }
     }}>
-    <AlbumCover url={url} />
+    <AlbumCover url={buildAdminCoverPreviewUrl(url)} />
     <span>{source}</span>
     {size && <span>{size}</span>}
   </Button>;
@@ -57,7 +57,7 @@ export function AdminAlbumEditorModal({ album, onClose, onSaved }: {
   const [lookupError, setLookupError] = useState('');
   const coverUrl = cover.trim();
   const previewUrl = coverUrl === album.coverUrl ? buildAlbumCoverProxyUrl(album.id, coverUrl)
-    : isHttpCover(coverUrl) ? coverUrl : '';
+    : isHttpCover(coverUrl) ? buildAdminCoverPreviewUrl(coverUrl) : '';
 
   function readSearchFields() {
     const trimmedTitle = title.trim();

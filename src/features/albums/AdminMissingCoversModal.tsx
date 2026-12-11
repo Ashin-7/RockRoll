@@ -3,14 +3,14 @@ import { Button, Field, Input } from '../../components/ui';
 import { AlbumCover } from '../../components/ui/AlbumCover';
 import { errorMessage } from '../../lib/api';
 import type { AlbumCollectionAlbumSummary, AlbumCollectionOption } from './album.types';
-import { lookupCurationCovers, updateAdminAlbum } from './admin-curation.service';
+import { buildAdminCoverPreviewUrl, lookupCurationCovers, updateAdminAlbum } from './admin-curation.service';
 import { AdminCurationPanel, CurationAlbumLabel } from './AdminCurationPanel';
 import { clearAlbumCatalogCache, getAlbumCollectionById } from './albums.service';
 import './AdminCuration.css';
 
 const scanPageSize = 100;
 const lookupBatchSize = 40;
-const sourceLabels = { itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
+const sourceLabels = { douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
 
 type CoverRow = {
   album: AlbumCollectionAlbumSummary;
@@ -194,7 +194,7 @@ export function AdminMissingCoversModal({ collection, onClose, onSaved }: {
           {row.candidates?.map((candidate, index) => <Button key={candidate} className="missing-covers__candidate"
             aria-pressed={url === candidate} aria-label={`选择候选封面 ${index + 1} ${row.source ?? ''}`.trim()}
             disabled={busy} onClick={() => chooseUrl(album.id, candidate)}>
-            <AlbumCover url={candidate} />
+            <AlbumCover url={buildAdminCoverPreviewUrl(candidate)} />
             {row.source && <span>{row.source}</span>}
           </Button>)}
         </div>}

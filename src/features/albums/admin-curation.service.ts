@@ -42,7 +42,24 @@ export interface CoverLookupQuery {
 export interface CoverLookupResult {
   coverUrl: string;
   candidates: string[];
-  source: 'itunes' | 'coverartarchive' | 'none';
+  source: 'douban' | 'itunes' | 'coverartarchive' | 'none';
+}
+
+// 豆瓣等防盗链源在编辑弹窗预览时走站长同源预览代理，避免浏览器 403/418 裂图。
+export function buildAdminCoverPreviewUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      && (host === 'doubanio.com' || host.endsWith('.doubanio.com'))) {
+      return curationPath + '/cover-preview?url=' + encodeURIComponent(trimmed);
+    }
+  } catch {
+    return trimmed;
+  }
+  return trimmed;
 }
 
 interface DraftItem extends AlbumMetadata {

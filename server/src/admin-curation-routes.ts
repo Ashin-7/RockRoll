@@ -5,6 +5,7 @@ import { CatalogRecordNotFound } from './admin-catalog.js';
 import { adminCurationQueries, type CandidateFilters, type DraftItem, type NewCurationAlbum, type PublishDraft } from './admin-curation.js';
 import { createErrorPayload } from './api-errors.js';
 import type { requireAdmin as RequireAdmin } from './app.js';
+import { createCoverCache } from './cover-cache.js';
 import { lookupAlbumCovers, type CoverLookupQuery } from './cover-lookup.js';
 import type { DatabaseConnection } from './database.js';
 
@@ -196,8 +197,10 @@ export function registerAdminCurationRoutes(
   app: FastifyInstance,
   requireAdmin: typeof RequireAdmin,
   database?: DatabaseConnection,
+  filesDir?: string,
 ): void {
   const curation = database && { ...adminCurationQueries(database), ...adminAuditQueries(database) };
+  const coverCache = createCoverCache({ filesDir });
 
   function register(method: 'GET' | 'POST' | 'PUT', path: string, run: (
     queries: Curation, request: CurationRequest, reply: FastifyReply, userId: string,
@@ -256,4 +259,30 @@ export function registerAdminCurationRoutes(
     reply.code(draft.collectionId ? 200 : 201);
     return result;
   });
+
+  // 站长候选封面预览代理：解决豆瓣等防盗链源在编辑弹窗内直接加载裂图问题，同时复用封面磁盘缓存。
+  app.get<{ Querystring: { url?: unknown } }>(
+    '/api/admin/curation/cover-preview',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      let url: string;
+      try {
+        url = optionalCoverUrl(request.query?.url, 'url');
+        if (!url) invalid('url');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Invalid url';
+        return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', message));
+      }
+      try {
+        const cover = await coverCache.get(url);
+        reply.header('etag', cover.etag);
+        reply.header('x-cover-cache', cover.cacheStatus);
+        reply.header('cache-control', 'private, max-age=3600');
+        reply.header('content-type', cover.contentType);
+        return reply.send(cover.body);
+      } catch {
+        return reply.code(502).send(createErrorPayload(request.id, 'COVER_UNAVAILABLE', 'Cover image unavailable'));
+      }
+    },
+  );
 }

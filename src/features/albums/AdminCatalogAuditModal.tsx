@@ -5,7 +5,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { errorMessage } from '../../lib/api';
 import { useApiData } from '../../lib/useApiData';
 import {
-  listAdminAuditAlbums, lookupCurationCovers, updateAdminAlbum,
+  buildAdminCoverPreviewUrl, listAdminAuditAlbums, lookupCurationCovers, updateAdminAlbum,
   type AuditAlbumItem, type AuditAlbumsResult, type AuditMissingField,
 } from './admin-curation.service';
 import { AdminCurationPanel } from './AdminCurationPanel';
@@ -181,7 +181,7 @@ export function AdminCatalogAuditModal({ onClose, onSaved }: { onClose: () => vo
           {coverMode && <input type="checkbox" aria-label={'选择 ' + title} disabled={busy || !validCover}
             checked={draft?.checked ?? false} onChange={event => editDraft(id, { checked: event.target.checked })} />}
           <div className="curation-album">
-            <AlbumCover url={coverMode ? (validCover ? trimmed : '') : buildAlbumCoverProxyUrl(id, coverUrl)} />
+            <AlbumCover url={coverMode ? (validCover ? buildAdminCoverPreviewUrl(trimmed) : '') : buildAlbumCoverProxyUrl(id, coverUrl)} />
             <div>
               <a href={'#album/' + encodeURIComponent(id)} onClick={event => {
                 if (busy) event.preventDefault();
@@ -217,7 +217,7 @@ export function AdminCatalogAuditModal({ onClose, onSaved }: { onClose: () => vo
           {draft?.candidates?.map((candidate, index) => <Button key={candidate} className="missing-covers__candidate"
             aria-pressed={trimmed === candidate} aria-label={'选择候选封面 ' + (index + 1)}
             disabled={busy} onClick={() => changeCover(id, candidate)}>
-            <AlbumCover url={candidate} />
+            <AlbumCover url={buildAdminCoverPreviewUrl(candidate)} />
           </Button>)}
         </div>}
         {draft?.saveError && <p role="alert" className="error">{draft.saveError}</p>}

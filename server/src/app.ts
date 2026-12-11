@@ -379,7 +379,7 @@ export function buildServer(
   }));
 
   registerAdminCatalogRoutes(app, requireAdmin, dependencies.database);
-  registerAdminCurationRoutes(app, requireAdmin, dependencies.database);
+  registerAdminCurationRoutes(app, requireAdmin, dependencies.database, dependencies.filesDir);
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',
