@@ -106,10 +106,55 @@
 .record-reviews .record-card p.review-text { font-size: .95rem; margin-top: .65rem; }
 .style-tags { display: flex; flex-wrap: wrap; gap: .25rem .35rem; margin-top: .35rem; }
 .style-tags span { max-width: 100%; overflow-wrap: anywhere; padding: .12rem .4rem; border-radius: var(--radius-pill); background: var(--color-bg-panel-deep); color: var(--color-fg-muted); font-size: .75rem; }
-.collection-sync, .collection-sync form { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
-.collection-sync { margin-bottom: .9rem; border-bottom: 1px solid var(--color-border); padding-bottom: .75rem; }
-.collection-sync form .ui-input { width: min(15rem, 100%); }
-.collection-sync p { margin: 0; font-size: .85rem; }
+.admin-catalog-bar {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: .55rem .75rem;
+  padding: .55rem .75rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-panel);
+}
+.collection-sync {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}
+.collection-sync form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-catalog-bar .ui-button,
+.collection-sync form .ui-input {
+  min-height: 34px;
+  height: 34px;
+  font-size: .84rem;
+}
+.admin-catalog-bar .ui-button { flex-shrink: 0; white-space: nowrap; padding-inline: .65rem; }
+.collection-sync form .ui-input {
+  width: clamp(11rem, 20vw, 16rem);
+  min-width: 0;
+  padding: 0 .65rem;
+}
+.collection-sync > p { flex-basis: 100%; min-width: 0; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+@container (min-width: 46rem) {
+  .admin-catalog-bar > .curation-admin-tools {
+    padding-inline-end: .75rem;
+    border-inline-end: 1px solid var(--color-border);
+  }
+  .admin-catalog-bar > .collection-sync { flex-basis: 0; justify-content: flex-end; }
+  .collection-sync > p { text-align: end; }
+}
 @media (min-width: 1350px) { .record-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 970px) { .record-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 740px) {

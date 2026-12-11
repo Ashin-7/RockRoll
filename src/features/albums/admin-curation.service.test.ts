@@ -7,15 +7,22 @@ const draft = {
 };
 
 describe('curation prompts', () => {
-  it('includes exact catalog references and a strict JSON example', () => {
+  it('prioritizes catalog references and allows real releases outside the catalog', () => {
     const prompt = buildCurationPrompt({ theme: ' 放克练习 ', targetCount: 12, candidates: [{
       id: 'real-album-id', title: 'Head Hunters', artistName: 'Herbie Hancock', releaseYear: 1973,
       styles: ['Jazz-Funk'], coverUrl: 'ignored.example', existingReviewSnippet: '鲜明的低音律动', appearanceCount: 4,
     }] });
-    for (const expected of ['榜单主题：放克练习', '挑选 1 张', '"albumId":"real-album-id"', 'Head Hunters',
-      'Herbie Hancock', '1973', 'Jazz-Funk', '鲜明的低音律动', '合法 JSON', '"rank":1', '克制']) {
+    for (const expected of ['榜单主题：放克练习', '推荐 12 张', '优先从下方库内候选中挑选',
+      '逐字保留 albumId', '允许补充真实存在', '"albumId":"real-album-id"', 'Head Hunters',
+      'Herbie Hancock', '1973', 'Jazz-Funk', '鲜明的低音律动', '合法 JSON', '克制']) {
       expect(prompt).toContain(expected);
     }
+    const example = parseCurationDraftJson(prompt);
+    expect(example.items[0]).toMatchObject({ position: 1, albumId: '照抄候选 ID', note: '入选乐评' });
+    expect(example.items[1]).toMatchObject({
+      position: 2, title: '库外专辑名', artistName: '艺人名', releaseYear: 1973, styles: [], note: '入选乐评',
+    });
+    expect(example.items[1].albumId).toBeUndefined();
   });
 
   it('includes album facts, the current list, available reference notes and the owner draft', () => {

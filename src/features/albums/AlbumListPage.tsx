@@ -17,7 +17,7 @@ import './AdminCuration.css';
 
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
-type CurationPanel = { mode: 'collection'; collection?: EditableCollection } | { mode: 'ai' };
+type CurationPanel = { mode: 'collection'; collection: EditableCollection } | { mode: 'create' };
 
 function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
@@ -95,14 +95,15 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
 
   return <>
     {isAdmin && <>
-      <CollectionSync onSynced={refresh} />
-      <div className="curation-admin-tools" aria-label="榜单管理">
-        <Button onClick={() => setPanel({ mode: 'collection' })}>+ 新建榜单</Button>
-        <Button variant="primary" onClick={() => setPanel({ mode: 'ai' })}>✨ AI 策展组榜</Button>
+      <div className="admin-catalog-bar">
+        <div className="curation-admin-tools" aria-label="榜单管理">
+          <Button variant="primary" onClick={() => setPanel({ mode: 'create' })}>+ 新建榜单</Button>
+        </div>
+        <CollectionSync onSynced={refresh} />
       </div>
       {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
         onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
-      {panel?.mode === 'ai' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
+      {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
     </>}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">

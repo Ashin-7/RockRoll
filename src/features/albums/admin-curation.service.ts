@@ -108,18 +108,20 @@ export const searchCollectionAlbums = (q: string, signal: AbortSignal) =>
 export function buildCurationPrompt({ theme, targetCount, candidates }: {
   theme: string; targetCount: number; candidates: CurationCandidate[];
 }): string {
-  const count = Math.min(targetCount, candidates.length);
   const catalog = candidates.map(album => ({
     albumId: album.id, title: album.title, artistName: album.artistName, releaseYear: album.releaseYear,
     styles: album.styles, existingReviewSnippet: album.existingReviewSnippet,
   }));
   const template = { title: '榜单标题', description: '榜单简介', items: [
     { rank: 1, albumId: '照抄候选 ID', title: '唱片名', artistName: '艺人名', note: '入选乐评' },
+    { rank: 2, title: '库外专辑名', artistName: '艺人名', releaseYear: 1973, styles: [], note: '入选乐评' },
   ] };
   return [
     '请根据以下主题策展，写一份中文唱片榜单。',
     '榜单主题：' + theme.trim(),
-    '仅从下方真实候选中挑选 ' + count + ' 张，逐字保留 albumId、title、artistName，不得重复，rank 从 1 开始连续编号。',
+    '推荐 ' + targetCount + ' 张专辑，优先从下方库内候选中挑选。选用库内专辑时，逐字保留 albumId、title、artistName。',
+    '允许补充真实存在、有明确发行信息的库外专辑，填写 title、artistName、releaseYear、styles、note，不填 albumId。releaseYear 填写 1900 至 2100 的整数，styles 填写字符串数组，最多 12 项，每项最多 40 字。',
+    '专辑不得重复，按 rank 升序排列，从 1 开始连续编号。',
     '每条短评写清楚入选理由，文字克制、有音乐质感，避免假大空套话。已有评语仅作参考；缺失的事实不要编造。',
     '最终只返回合法 JSON 对象，不要添加 Markdown、解释或额外字段。严格遵循此结构：',
     JSON.stringify(template),
