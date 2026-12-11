@@ -1,6 +1,6 @@
 
 import { useCallback, useState } from 'react';
-import { AlbumCover } from '../../components/ui/AlbumCover';
+import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCover';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
 import { fileContentUrl, listFiles } from '../library/media.service';
@@ -51,7 +51,7 @@ export function AlbumDetailPage({ albumId, session }: { albumId: string | null; 
     {album === null && <p>找不到该专辑。</p>}
     {album && <>
       <header className="album-detail__head">
-        <AlbumCover url={album.coverUrl} />
+        <AlbumCover url={buildAlbumCoverProxyUrl(album.id, album.coverUrl)} />
         <div>
           <h1>{album.title}</h1>
           <p>{album.artistId ? <a href={'#artist/' + encodeURIComponent(album.artistId)}>{album.artistName}</a> : '未知艺人'}</p>

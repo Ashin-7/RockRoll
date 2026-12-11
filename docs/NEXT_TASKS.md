@@ -54,12 +54,19 @@ Step 0 基线与文档收口（已完成）
 - [x] **7.2 前端**：站长双栏排序工作台接入公开目录与批量排序 API，保存后刷新目录。类型、进程内打包和 54 项相关用例已通过。
 - [ ] **Batch 7 联合验收**：在桌面浅色、桌面深色与窄屏测试拖拽、505 榜单检索与保存后的首页默认项。在专用 PostgreSQL 测试库补验 7.1 集成用例。
 
+### Batch 8｜公开专辑封面缓存
+
+- [x] 完成同源磁盘缓存、三处公开封面接入、骨架和黑胶占位，以及预热 CLI。本地构建、类型检查及定向回归通过。
+- [ ] **下一个推荐任务**。随 Step 3.4 经用户确认发布后，在 ECS 对同一公开封面核对 `MISS`、`HIT` 和 `304`，记录缓存命中耗时及 `data/files/covers` 的增长，验收双主题与减少动态效果。
+- [ ] 在 ECS 先运行 `docker compose exec app node server/dist/warm-covers-cli.js --limit 50 --concurrency 4 --delay-ms 100`。确认 `hit`、`cached`、`failed` 与卷用量后，再决定全量预热。
+
 ## 下一轮最小读取清单
 
 - `AGENTS.md`
 - `docs/PROJECT_STATUS.md`
 - `docs/NEXT_TASKS.md`
 - `docs/SESSION_HANDOFF.md`
+- Batch 8 联合验收可仅读取 `server/src/{cover-cache,public-catalog-routes,warm-covers-cli}.ts`、`server/test/cover-cache.test.ts`、`src/components/ui/AlbumCover.tsx` 和 `docker-compose.yml`。
 - Batch 7 联合验收仅读取 `src/features/albums/` 中的排序工作台、目录与相关测试。验证数据库时补读 `server/test/public-albums.postgres.test.ts`，接口约定见会话交接。
 - Batch 6 复核仅读取 `.tmp/HANDOFF_TO_CODEX.md`、`server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下策展相关文件。
 - 如涉及样式微调，仅读取对应页面组件与 `.css`

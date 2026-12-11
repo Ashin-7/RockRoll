@@ -5,14 +5,15 @@ import { expect, it, vi } from 'vitest';
 import { dataResponse } from '../../test/apiResponses';
 import { AlbumDetailPage } from './AlbumDetailPage';
 
-const record = { id: 'record', title: '唱片标题', artistId: 'artist', artistName: '艺人', releaseYear: 1984, coverUrl: '',
+const record = { id: 'record', title: '唱片标题', artistId: 'artist', artistName: '艺人', releaseYear: 1984, coverUrl: 'https://pic.anontraveler.com/example.webp',
   albumType: 'album', styles: ['Jazz'], rankings: [{ collectionId: 'one', collectionTitle: '年度精选', rank: 3, reviewNote: '中文乐评。' }] };
 
 it('shows public rankings and asks guests to log in for practice', async () => {
   const requests = vi.fn(async () => dataResponse(record));
   vi.stubGlobal('fetch', requests);
-  render(<AlbumDetailPage albumId="record" session={null} />);
+  const { container } = render(<AlbumDetailPage albumId="record" session={null} />);
   expect(await screen.findByText('中文乐评。')).toBeInTheDocument();
+  expect(container.querySelector('.album-detail__head img')).toHaveAttribute('src', '/api/albums/record/cover?v=671583dd');
   expect(screen.getByRole('link', { name: '年度精选' })).toHaveAttribute('href', '#archive/one');
   expect(screen.getByRole('link', { name: '艺人' })).toHaveAttribute('href', '#artist/artist');
   expect(screen.getByRole('link', { name: '登录' })).toHaveAttribute('href', '#auth');

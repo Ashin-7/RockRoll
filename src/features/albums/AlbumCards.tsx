@@ -1,6 +1,6 @@
 
 import type { ReactNode } from 'react';
-import { AlbumCover } from '../../components/ui/AlbumCover';
+import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCover';
 import type { AlbumCollectionAlbumSummary, AlbumCoverSummary } from './album.types';
 
 type CardAlbum = AlbumCoverSummary & Partial<Pick<AlbumCollectionAlbumSummary, 'rank' | 'artistName' | 'reviewNote'>>;
@@ -24,7 +24,7 @@ export function AlbumCards({ albums, reviews = false, renderAction }: {
         <article className="record-card" key={album.id + ':' + index}>
           {album.rank != null && <span className="record-rank">{reviews ? '' : '#'}{formatRank(album.rank)}</span>}
           <a className="record-card__cover" aria-label={album.title} href={'#album/' + encodeURIComponent(album.id)}>
-            <AlbumCover url={album.coverUrl} />
+            <AlbumCover url={buildAlbumCoverProxyUrl(album.id, album.coverUrl)} />
           </a>
           <div className="record-card__text">
             <h3><a href={'#album/' + encodeURIComponent(album.id)}>{album.title}</a></h3>

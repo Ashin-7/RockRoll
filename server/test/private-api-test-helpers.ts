@@ -20,6 +20,7 @@ export function privateApiDatabase(
     ping: async () => undefined,
     withTransaction: transaction as unknown as DatabaseConnection['withTransaction'],
     listPublicAlbums: vi.fn(async () => []),
+    findPublicAlbumCoverUrl: vi.fn(async () => undefined),
     findPublicAlbum: vi.fn(async () => undefined),
     listAlbumCollectionOptions: vi.fn(async () => []),
     searchPublicCatalog: vi.fn(),

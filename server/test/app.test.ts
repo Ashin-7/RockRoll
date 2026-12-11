@@ -34,6 +34,7 @@ function createDatabase(
     ping: async () => undefined,
     withTransaction: async (fn) => fn({ query: async () => ({ rows: [] }) }),
     listPublicAlbums: vi.fn(),
+    findPublicAlbumCoverUrl: vi.fn(),
     findPublicAlbum: vi.fn(),
     listAlbumCollectionOptions: vi.fn(),
     findAlbumCollection: vi.fn(),

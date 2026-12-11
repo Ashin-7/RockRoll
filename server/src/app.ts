@@ -31,18 +31,20 @@ import {
   SessionLookupUnavailableError,
 } from './auth.js';
 import type { CookieSecureMode } from './config.js';
+import type { CoverFetch } from './cover-cache.js';
 import type { DatabaseConnection } from './database.js';
 import { createLoginThrottle, type LoginThrottle } from './login-throttle.js';
 import { registerMediaRoutes } from './media-routes.js';
 import { verifyPassword } from './password.js';
 import { registerPracticeRoutes } from './practice-routes.js';
-import { registerPublicCatalogRoutes } from './public-catalog-routes.js';
+import { albumCoverRoute, registerPublicCatalogRoutes } from './public-catalog-routes.js';
 import { isReservedApiPath, tryServeStaticWeb } from './static-web.js';
 
 export interface ServerDependencies {
   database?: DatabaseConnection;
   webDir?: string;
   filesDir?: string;
+  coverFetch?: CoverFetch;
   cookieSecure?: CookieSecureMode;
   sessionTtlDays?: number;
   loginThrottle?: LoginThrottle;
@@ -174,7 +176,10 @@ export function buildServer(
     }
   });
 
-  registerPublicCatalogRoutes(app, dependencies.database);
+  registerPublicCatalogRoutes(app, dependencies.database, {
+    filesDir: dependencies.filesDir,
+    fetchImpl: dependencies.coverFetch,
+  });
 
   app.addHook('onRequest', async (request, reply) => {
     const routeUrl = request.routeOptions.url;
@@ -182,6 +187,7 @@ export function buildServer(
       routeUrl === '/health'
       || routeUrl === '/health/database'
       || routeUrl === '/api/search'
+      || routeUrl === albumCoverRoute
       || routeUrl === '/api/auth/login'
       || routeUrl === '/api/auth/logout'
       || (dependencies.webDir && !routeUrl && !isReservedApiPath(request.url))

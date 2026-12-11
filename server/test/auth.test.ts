@@ -38,6 +38,7 @@ function createInMemoryAuthDatabase(users: AuthUserLoginRecord[]): {
     ping: async () => undefined,
     withTransaction: async (fn) => fn({ query: async () => ({ rows: [] }) }),
     listPublicAlbums: vi.fn(async () => []),
+    findPublicAlbumCoverUrl: vi.fn(async () => undefined),
     findPublicAlbum: vi.fn(async () => undefined),
     listAlbumCollectionOptions: vi.fn(async () => []),
     searchPublicCatalog: vi.fn(),

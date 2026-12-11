@@ -57,6 +57,12 @@ export function publicAlbumQueries(pool: Pick<Pool, 'query'>) {
         `select ${albumFields} ${publicAlbumsFrom} order by a.updated_at desc, a.id`,
       )).rows;
     },
+    async findPublicAlbumCoverUrl(id: string): Promise<string | undefined> {
+      return (await pool.query<{ cover_url: string | null }>(`
+        select nullif(btrim(cover_url), '') as cover_url
+        from public.albums where id = $1 and visibility = 'public'
+      `, [id])).rows[0]?.cover_url ?? undefined;
+    },
     async findPublicAlbum(id: string): Promise<AlbumDetail | undefined> {
       return (await pool.query<AlbumDetail>(`
         select ${albumFields}, ${albumMediaFields}, coalesce((

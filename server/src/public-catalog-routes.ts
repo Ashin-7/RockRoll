@@ -1,9 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorPayload } from './api-errors.js';
 import { resolveRequestSession } from './auth.js';
+import { createCoverCache, type CachedCover } from './cover-cache.js';
 import type { DatabaseConnection } from './database.js';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const albumCoverIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+export const albumCoverRoute = '/api/albums/:id/cover';
 const defaultLimit = 20;
 const maxLimit = 50;
 const maxOffset = 2_147_483_647;
@@ -44,7 +47,43 @@ function queryText(value: unknown): string | undefined {
   return typeof value === 'string' && !value.includes('\u0000') ? value.trim() : undefined;
 }
 
-export function registerPublicCatalogRoutes(app: FastifyInstance, database?: DatabaseConnection): void {
+export function registerPublicCatalogRoutes(
+  app: FastifyInstance,
+  database?: DatabaseConnection,
+  coverOptions?: Parameters<typeof createCoverCache>[0],
+): void {
+  const coverCache = createCoverCache(coverOptions);
+  app.get<{ Params: { id: string } }>(albumCoverRoute, async (request, reply) => {
+    const { id } = request.params;
+    const notFound = () => reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Album cover not found'));
+    if (!albumCoverIdPattern.test(id)) return notFound();
+    if (!database) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    const coverUrl = (await database.findPublicAlbumCoverUrl(id))?.trim();
+    if (!coverUrl) return notFound();
+
+    let cover: CachedCover;
+    try {
+      cover = await coverCache.get(coverUrl);
+    } catch {
+      return reply.header('cache-control', 'no-store').code(502)
+        .send(createErrorPayload(request.id, 'COVER_UPSTREAM_FAILED', 'Album cover unavailable'));
+    }
+    reply.headers({
+      'cache-control': 'public, max-age=31536000, immutable',
+      etag: cover.etag,
+      'x-cover-cache': cover.cacheStatus,
+      'x-content-type-options': 'nosniff',
+    });
+    const matches = request.headers['if-none-match']?.split(',').some((value) => {
+      const tag = value.trim();
+      return tag === '*' || tag.replace(/^W\//, '') === cover.etag;
+    });
+    if (matches) return reply.code(304).send();
+    return reply.type(cover.contentType).send(cover.body);
+  });
+
   app.get<{ Querystring: { q?: unknown; limit?: unknown } }>('/api/search', publicCache, async (request, reply) => {
     const query = queryText(request.query.q);
     const limit = request.query.limit === undefined

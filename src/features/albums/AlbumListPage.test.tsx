@@ -6,7 +6,7 @@ import { dataResponse } from '../../test/apiResponses';
 import { AlbumListPage } from './AlbumListPage';
 
 const collection = { id: 'one', title: '年度精选', source: 'anontraveler', sourceUrl: '', description: '', albumCount: 52 };
-const album = { id: 'record', title: '唱片标题', artistName: '艺人', coverUrl: '', releaseYear: 1984,
+const album = { id: 'record', title: '唱片标题', artistName: '艺人', coverUrl: 'https://pic.anontraveler.com/example.webp', releaseYear: 1984,
   albumType: 'album', styles: ['Jazz'], rank: 3, reviewNote: '完整中文乐评。' };
 
 it('filters the directory, renders ranked reviews and queries styles and pages', async () => {
@@ -14,8 +14,9 @@ it('filters the directory, renders ranked reviews and queries styles and pages',
     ? dataResponse([collection, { ...collection, id: 'two', title: '另一份榜单' }])
     : dataResponse({ ...collection, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 52 }));
   vi.stubGlobal('fetch', requests);
-  render(<AlbumListPage collectionId={null} session={null} />);
+  const { container } = render(<AlbumListPage collectionId={null} session={null} />);
   expect(await screen.findByText('#03')).toBeInTheDocument();
+  expect(container.querySelector('.record-card img')).toHaveAttribute('src', '/api/albums/record/cover?v=671583dd');
   expect(screen.getByRole('link', { name: '年度精选 52' })).toHaveAttribute('aria-current', 'page');
   await userEvent.type(screen.getByLabelText('筛选榜单标题'), '年度');
   expect(screen.queryByText('另一份榜单')).toBeNull();

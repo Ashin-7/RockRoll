@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../../test/render';
+import { AlbumCover, buildAlbumCoverProxyUrl } from './AlbumCover';
 import {
   ActionBar,
   Button,
@@ -15,6 +16,40 @@ import {
   StatCard,
   Textarea,
 } from './index';
+
+describe('album covers', () => {
+  it('keeps local URLs and versions HTTP(S) proxy URLs by the original URL', () => {
+    const original = 'https://pic.anontraveler.com/example.webp';
+    const proxy = buildAlbumCoverProxyUrl('album/id', original);
+    expect(proxy).toBe('/api/albums/album%2Fid/cover?v=671583dd');
+    expect(buildAlbumCoverProxyUrl('album/id', `${original}?updated`)).not.toBe(proxy);
+    expect(buildAlbumCoverProxyUrl('album', 'HTTP://example.com/image.jpg')).toMatch(/^\/api\/albums\/album\/cover\?v=[a-f0-9]{8}$/);
+    expect(buildAlbumCoverProxyUrl('album', '/image.jpg')).toBe('/image.jpg');
+    expect(buildAlbumCoverProxyUrl('album', 'data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
+    expect(buildAlbumCoverProxyUrl('album', null)).toBe('');
+  });
+
+  it('shows a loading skeleton, reveals the image on load and falls back on error', () => {
+    const { container, rerender } = render(<AlbumCover url="/first.jpg" />);
+    const image = container.querySelector('img')!;
+    expect(image.parentElement).toHaveClass('record-cover--loading');
+
+    fireEvent.load(image);
+    expect(image.parentElement).toHaveClass('record-cover--ready');
+    expect(image.parentElement).not.toHaveClass('record-cover--loading');
+
+    fireEvent.error(image);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.firstElementChild).toHaveClass('record-cover--placeholder');
+
+    rerender(<AlbumCover url="/replacement.jpg" />);
+    expect(container.firstElementChild).toHaveClass('record-cover--loading');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/replacement.jpg');
+
+    rerender(<AlbumCover />);
+    expect(container.firstElementChild).toHaveClass('record-cover--placeholder');
+  });
+});
 
 describe('minimal UI components', () => {
   it('renders a button and forwards click handlers', async () => {
