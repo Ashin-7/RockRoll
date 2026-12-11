@@ -23,6 +23,7 @@ const routes = [
   ['GET', itemPath],
   ['GET', '/curation/candidates'],
   ['POST', '/curation/resolve-draft', { items: [{ albumId: album.id }] }],
+  ['POST', '/curation/lookup-covers', { items: [{ title: 'Record', artistName: 'Artist' }] }],
   ['POST', '/curation/publish', payload],
 ] as const;
 
@@ -135,7 +136,7 @@ describe('admin curation', () => {
     expect(values).toEqual([null, ['%blues%', '%乡村%', '%funk%'], null, null, 50]);
   });
 
-  it('resolves IDs first and falls back to a trimmed title with preferred artist in one batch', async () => {
+  it('resolves IDs first and falls back to a trimmed title and optional artist in one batch', async () => {
     fixture();
     client.query.mockImplementation(async sql => ({
       rows: sql.includes('jsonb_to_recordset') ? [
@@ -155,9 +156,9 @@ describe('admin curation', () => {
         position: null, note: '', reason: 'Album not found in public catalog' },
     ]);
     const [sql, values] = client.query.mock.calls[1];
-    expect(sql).toContain('lower(btrim(a.title)) = lower(d.title)');
+    expect(sql).toContain("and (a.id = d.album_id or (d.title <> '' and lower(btrim(a.title)) = lower(d.title)");
+    expect(sql).toContain("and (d.artist_name = '' or lower(btrim(ar.name)) = lower(d.artist_name))");
     expect(sql).toContain('order by (a.id = d.album_id) desc nulls last');
-    expect(sql).toContain('lower(btrim(ar.name)) = lower(d.artist_name)');
     expect(JSON.parse(values[0])).toContainEqual({ index: 1, album_id: null, title: 'Another record', artist_name: 'Artist' });
     expect(sqlCommands()).toHaveLength(3);
   });
@@ -224,6 +225,8 @@ describe('publish', () => {
     [{ newAlbum: { title: 'Record', artistName: 'a'.repeat(201) } }],
     ...[1899, 2101, 1970.5, '1970'].map(releaseYear => [{ newAlbum: { title: 'Record', releaseYear } }]),
     ...[null, [7], ['a'.repeat(41)], Array(13).fill('Jazz')].map(styles => [{ newAlbum: { title: 'Record', styles } }]),
+    [{ newAlbum: { title: 'Record', coverUrl: 'ftp://example.com/cover.jpg' } }],
+    [{ albumId: album.id, coverUrl: 'javascript:alert(1)' }],
     [{ newAlbum: { title: ' Record ', artistName: ' Artist ' } }, { newAlbum: { title: 'record', artistName: 'artist' } }],
   ].map(items => ({ items })))('rejects invalid new albums before opening a transaction (%j)', async ({ items }) => {
     fixture();
@@ -251,15 +254,18 @@ describe('publish', () => {
     });
     const response = await inject('POST', publishPath, { title: '榜单', items: [
       { newAlbum: { title: ' Record ', artistName: 'Artist' } },
-      { newAlbum: { title: otherAlbum.title, artistName: 'New Artist', releaseYear: 1900, styles: ['Jazz'] }, note: '新评' },
+      { newAlbum: { title: otherAlbum.title, artistName: 'New Artist', releaseYear: 1900, styles: ['Jazz'], coverUrl: 'https://img.example/other.jpg' }, note: '新评' },
       { newAlbum: { title: third.title, artistName: ' new artist ', releaseYear: null } },
       ...(duplicate ? [{ albumId: album.id }] : []),
     ] });
     const callsFor = (statement: string) => client.query.mock.calls.filter(([sql]) => sql.includes(statement));
-    expect(callsFor('select a.id from public.albums')[0][0]).toContain('order by (lower(btrim(ar.name)) = lower($2)) desc');
+    expect(callsFor('select a.id from public.albums')[0][0]).toContain(
+      'and ($2::text is null or lower(btrim(ar.name)) = lower($2))',
+    );
     expect(callsFor('insert into public.artists').map(([, params]) => params)).toEqual([[adminId, 'New Artist']]);
     expect(callsFor('insert into public.albums').map(([, params]) => params)).toEqual([
-      [adminId, otherAlbum.title, ownerId, 1900, ['Jazz']], [adminId, third.title, ownerId, null, []],
+      [adminId, otherAlbum.title, ownerId, 1900, ['Jazz'], 'https://img.example/other.jpg'],
+      [adminId, third.title, ownerId, null, [], ''],
     ]);
     if (duplicate) {
       expect(response.statusCode).toBe(400);
@@ -273,6 +279,43 @@ describe('publish', () => {
         [album.id, otherAlbum.id, third.id], [album.title, otherAlbum.title, third.title], [1, 2, 3], ['', '新评', '']]);
       expect(sqlCommands().at(-1)).toBe('commit');
     }
+  });
+
+  it('publishes two albums with the same title by different artists', async () => {
+    fixture();
+    const hurt = { ...album, title: 'Today!', artistName: 'Mississippi John Hurt' };
+    const james = { ...otherAlbum, title: hurt.title, artistName: 'Skip James' };
+    client.query.mockImplementation(async (sql, values) => {
+      if (sql.includes('select a.id from public.albums')) {
+        const [title, artistName] = values;
+        const matchesArtist = !sql.includes('and ($2::text is null or') || !artistName || artistName === hurt.artistName;
+        return { rows: title === hurt.title && matchesArtist ? [hurt] : [] };
+      }
+      if (sql.includes('insert into public.artists')) return { rows: [{ id: ownerId }] };
+      if (sql.includes('insert into public.albums')) return { rows: [james] };
+      if (sql.includes('insert into public.archive_collections')) return { rows: [{ id: collectionId, user_id: adminId }] };
+      if (sql.includes('select id, title from public.albums')) return { rows: [hurt, james] };
+      return { rows: [] };
+    });
+    const response = await inject('POST', publishPath, { title: '蓝调选集', items: [
+      { newAlbum: { title: hurt.title, artistName: hurt.artistName } },
+      { newAlbum: { title: james.title, artistName: james.artistName } },
+    ] });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data).toEqual({ collectionId, title: '蓝调选集', itemCount: 2, createdAlbumCount: 1 });
+    const callsFor = (statement: string) => client.query.mock.calls.filter(([sql]) => sql.includes(statement));
+    expect(callsFor('select a.id from public.albums').map(([, params]) => params)).toEqual([
+      [hurt.title, hurt.artistName], [james.title, james.artistName],
+    ]);
+    expect(callsFor('select id from public.artists').map(([, params]) => params)).toEqual([[james.artistName]]);
+    expect(callsFor('insert into public.artists').map(([, params]) => params)).toEqual([[adminId, james.artistName]]);
+    expect(callsFor('insert into public.albums').map(([, params]) => params)).toEqual([
+      [adminId, james.title, ownerId, null, [], ''],
+    ]);
+    expect(callsFor('insert into public.archive_items')[0][1]).toEqual([collectionId, adminId,
+      [hurt.id, james.id], [hurt.title, james.title], [1, 2], ['', '']]);
+    expect(sqlCommands().at(-1)).toBe('commit');
   });
 
   it.each([{}, { collectionId, replaceItems: true }])('rolls back all changes when an album is missing (%j)', async changes => {
@@ -293,5 +336,21 @@ describe('publish', () => {
     const response = await inject('POST', publishPath, { title: '榜单', items, collectionId });
     expect(response.statusCode).toBe(404);
     expect(sqlCommands().at(-1)).toBe('rollback');
+  });
+
+  it('backfills empty coverUrl for matched albums during publish', async () => {
+    fixture();
+    mockPublish();
+    const response = await inject('POST', publishPath, {
+      title: '榜单',
+      items: [
+        { albumId: album.id, coverUrl: 'https://img.example/head-hunters.jpg', note: '补图' },
+        { albumId: otherAlbum.id, note: '保留' },
+      ],
+    });
+    expect(response.statusCode).toBe(201);
+    const updateCalls = client.query.mock.calls.filter(([sql]) => String(sql).includes('update public.albums'));
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0][1]).toEqual([album.id, 'https://img.example/head-hunters.jpg']);
   });
 });

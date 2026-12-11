@@ -22,7 +22,19 @@ export interface CurationCandidate extends CurationAlbum {
 }
 
 type AlbumMetadata = { artistName?: string; releaseYear?: number | null; styles?: string[] };
-export type NewCurationAlbum = AlbumMetadata & { title: string };
+export type NewCurationAlbum = AlbumMetadata & { title: string; coverUrl?: string };
+
+export interface CoverLookupQuery {
+  title: string;
+  artistName: string;
+  releaseYear?: number | null;
+}
+
+export interface CoverLookupResult {
+  coverUrl: string;
+  candidates: string[];
+  source: 'itunes' | 'coverartarchive' | 'none';
+}
 
 interface DraftItem extends AlbumMetadata {
   albumId?: string;
@@ -45,7 +57,7 @@ export type ResolvedDraftItem = { index: number; position: number | null; note: 
 type CollectionFields = { title: string; description: string };
 type RankedNote = { position?: number | null; note?: string };
 export type CurationPublishItem = RankedNote & (
-  { albumId: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
+  { albumId: string; coverUrl?: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
 );
 type PublishDraft = CollectionFields & {
   collectionId?: string;
@@ -67,6 +79,9 @@ export const listCurationCandidates = (filters: {
 
 export const resolveCurationDraft = (items: DraftItem[]) =>
   apiPost<{ items: ResolvedDraftItem[] }>(curationPath + '/resolve-draft', { items });
+
+export const lookupCurationCovers = (items: CoverLookupQuery[]) =>
+  apiPost<{ items: CoverLookupResult[] }>(curationPath + '/lookup-covers', { items });
 
 export const publishCurationDraft = (draft: PublishDraft) =>
   apiPost<{ collectionId: string; title: string; itemCount: number; createdAlbumCount: number }>(curationPath + '/publish', draft);

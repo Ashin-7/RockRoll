@@ -26,7 +26,7 @@ export interface PublishDraft {
   description: string;
   replaceItems: boolean;
   items: ({ position: number | null; note: string } & (
-    { albumId: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
+    { albumId: string; coverUrl?: string; newAlbum?: never } | { albumId?: never; newAlbum: NewCurationAlbum }
   ))[];
 }
 
@@ -35,6 +35,7 @@ export interface NewCurationAlbum {
   artistName: string;
   releaseYear: number | null;
   styles: string[];
+  coverUrl: string;
 }
 
 interface CurationAlbum {
@@ -68,6 +69,15 @@ function searchPatterns(input: string): string[] | null {
 const albumFields = 'a.title, coalesce(ar.name, \'Unknown artist\') as "artistName", a.release_year as "releaseYear"';
 const artistJoin = "left join public.artists ar on ar.id = a.artist_id and ar.visibility = 'public'";
 
+async function backfillEmptyCover(client: SyncSqlClient, albumId: string, coverUrl: string) {
+  if (!coverUrl) return;
+  await client.query(`
+    update public.albums
+    set cover_url = $2, updated_at = now()
+    where id = $1 and visibility = 'public' and btrim(coalesce(cover_url, '')) = ''
+  `, [albumId, coverUrl]);
+}
+
 async function resolvePublishAlbums(client: SyncSqlClient, userId: string, items: PublishDraft['items']) {
   if (items.some(item => item.newAlbum)) {
     // 专辑标题和艺人名没有唯一约束，串行处理策展发布中的查找和新建。
@@ -79,18 +89,21 @@ async function resolvePublishAlbums(client: SyncSqlClient, userId: string, items
   for (const item of items) {
     if (!item.newAlbum) {
       ids.push(item.albumId);
+      if (item.coverUrl) await backfillEmptyCover(client, item.albumId, item.coverUrl);
       continue;
     }
-    const { title, artistName, releaseYear, styles } = item.newAlbum;
+    const { title, artistName, releaseYear, styles, coverUrl } = item.newAlbum;
     const matching = await client.query<{ id: string }>(`
       select a.id from public.albums a
       ${artistJoin}
       where a.visibility = 'public' and lower(btrim(a.title)) = lower($1)
-      order by (lower(btrim(ar.name)) = lower($2)) desc nulls last, a.id
+        and ($2::text is null or lower(btrim(ar.name)) = lower($2))
+      order by a.id
       limit 1
     `, [title, artistName || null]);
     if (matching.rows[0]) {
       ids.push(matching.rows[0].id);
+      if (coverUrl) await backfillEmptyCover(client, matching.rows[0].id, coverUrl);
       continue;
     }
 
@@ -108,8 +121,8 @@ async function resolvePublishAlbums(client: SyncSqlClient, userId: string, items
     }
     const created = await client.query<{ id: string }>(`
       insert into public.albums (user_id, visibility, title, artist_id, release_year, styles, album_type, notes, cover_url)
-      values ($1, 'public', $2, $3, $4, $5, 'album', '', '') returning id
-    `, [userId, title, artistId, releaseYear, styles]);
+      values ($1, 'public', $2, $3, $4, $5, 'album', '', $6) returning id
+    `, [userId, title, artistId, releaseYear, styles, coverUrl]);
     ids.push(created.rows[0].id);
     createdAlbumCount++;
   }
@@ -193,9 +206,9 @@ export function adminCurationQueries(runner: SyncTransactionRunner) {
             from public.albums a
             ${artistJoin}
             where a.visibility = 'public'
-              and (a.id = d.album_id or (d.title <> '' and lower(btrim(a.title)) = lower(d.title)))
-            order by (a.id = d.album_id) desc nulls last,
-              (lower(btrim(ar.name)) = lower(d.artist_name)) desc nulls last, a.id
+              and (a.id = d.album_id or (d.title <> '' and lower(btrim(a.title)) = lower(d.title)
+                and (d.artist_name = '' or lower(btrim(ar.name)) = lower(d.artist_name))))
+            order by (a.id = d.album_id) desc nulls last, a.id
             limit 1
           ) m
         `, [JSON.stringify(items.map(({ title, artistName }, index) => ({

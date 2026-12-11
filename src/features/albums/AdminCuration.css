@@ -138,6 +138,13 @@
   list-style: none;
 }
 
+.curation-entry__meta,
+.curation-cover-editor {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
 .curation-album {
   display: flex;
   align-items: center;

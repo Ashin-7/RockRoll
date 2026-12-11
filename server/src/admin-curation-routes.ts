@@ -4,6 +4,7 @@ import { CatalogRecordNotFound } from './admin-catalog.js';
 import { adminCurationQueries, type CandidateFilters, type DraftItem, type NewCurationAlbum, type PublishDraft } from './admin-curation.js';
 import { createErrorPayload } from './api-errors.js';
 import type { requireAdmin as RequireAdmin } from './app.js';
+import { lookupAlbumCovers, type CoverLookupQuery } from './cover-lookup.js';
 import type { DatabaseConnection } from './database.js';
 
 function invalid(field: string): never {
@@ -74,6 +75,35 @@ function matchingAlbumId(id: string): string | null {
   }
 }
 
+function optionalCoverUrl(value: unknown, field: string): string {
+  const url = optionalText(value, field);
+  if (!url) return '';
+  if (url.length > 2048) invalid(field);
+  try {
+    const protocol = new URL(url).protocol;
+    if (protocol !== 'http:' && protocol !== 'https:') invalid(field);
+  } catch {
+    invalid(field);
+  }
+  return url;
+}
+
+function readCoverLookup(body: unknown): CoverLookupQuery[] {
+  const rawItems = record(body, 'body').items;
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 40) invalid('items');
+  return rawItems.map(item => {
+    const input = record(item, 'item');
+    const title = optionalText(input.title, 'title');
+    const artistName = optionalText(input.artistName, 'artistName');
+    if (!title || title.length > 200) invalid('title');
+    if (artistName.length > 200) invalid('artistName');
+    const releaseYear = input.releaseYear === undefined ? null : input.releaseYear;
+    if (releaseYear !== null && (typeof releaseYear !== 'number' || !Number.isInteger(releaseYear) ||
+      releaseYear < 1900 || releaseYear > 2100)) invalid('releaseYear');
+    return { title, artistName, releaseYear };
+  });
+}
+
 function readNewAlbum(value: unknown): NewCurationAlbum {
   const input = record(value, 'newAlbum');
   const title = optionalText(input.title, 'newAlbum.title');
@@ -86,10 +116,11 @@ function readNewAlbum(value: unknown): NewCurationAlbum {
 
   const styles = input.styles === undefined ? [] : input.styles;
   if (!Array.isArray(styles) || styles.length > 12) invalid('newAlbum.styles');
+  const coverUrl = optionalCoverUrl(input.coverUrl, 'newAlbum.coverUrl');
   return { title, artistName, releaseYear, styles: styles.map((style: unknown) => {
     if (typeof style !== 'string' || style.length > 40) invalid('newAlbum.styles');
     return optionalText(style, 'newAlbum.styles');
-  }) };
+  }), coverUrl };
 }
 
 function readPublish(body: unknown): PublishDraft {
@@ -107,7 +138,8 @@ function readPublish(body: unknown): PublishDraft {
       const albumId = catalogUuid(item.albumId, 'albumId').toLowerCase();
       if (albumIds.has(albumId)) invalid('duplicate albumId');
       albumIds.add(albumId);
-      return { albumId, position, note };
+      const coverUrl = optionalCoverUrl(item.coverUrl, 'coverUrl');
+      return coverUrl ? { albumId, coverUrl, position, note } : { albumId, position, note };
     }
     const newAlbum = readNewAlbum(item.newAlbum);
     const key = newAlbum.title.toLowerCase() + '|' + newAlbum.artistName.toLowerCase();
@@ -187,6 +219,10 @@ export function registerAdminCurationRoutes(
   register('POST', '/curation/resolve-draft', async (queries, request) => {
     const items = readDraft(request.body);
     return { items: await queries.resolveDraft(items, items.map(item => matchingAlbumId(item.albumId))) };
+  });
+  register('POST', '/curation/lookup-covers', async (_queries, request) => {
+    const items = readCoverLookup(request.body);
+    return { items: await lookupAlbumCovers(items) };
   });
   register('POST', '/curation/publish', async (queries, request, reply, userId) => {
     const draft = readPublish(request.body);

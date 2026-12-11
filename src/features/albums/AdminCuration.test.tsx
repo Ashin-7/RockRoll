@@ -45,6 +45,20 @@ function mockCatalog() {
         { index: 1, matched: true, album: second, matchMethod: 'title', position: 2, note: '初稿二' },
         { index: 2, matched: false, inputTitle: '不存在', inputArtistName: '未知艺人', position: 3, note: '' },
       ] });
+      case '/api/admin/curation/lookup-covers': {
+        const { items } = JSON.parse(String(options?.body)) as { items: { title: string }[] };
+        return dataResponse({
+          items: items.map(item => ({
+            coverUrl: item.title === 'Head Hunters'
+              ? 'https://img.example/head-hunters.jpg'
+              : 'https://img.example/new-cover-1.jpg',
+            candidates: item.title === 'Head Hunters'
+              ? ['https://img.example/head-hunters.jpg']
+              : ['https://img.example/new-cover-1.jpg', 'https://img.example/new-cover-2.jpg'],
+            source: 'itunes',
+          })),
+        });
+      }
       case '/api/admin/curation/publish': {
         const { title, items } = JSON.parse(String(options?.body));
         return dataResponse({ collectionId: 'published', title, itemCount: items.length,
@@ -163,7 +177,10 @@ it('exports a filtered prompt, verifies a pasted draft and publishes it in previ
   await waitFor(() => expect(window.location.hash).toBe('#archive/published'));
   expect(fetch).toHaveBeenCalledWith('/api/admin/curation/publish', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ title: '策展榜单', description: '',
-      items: [{ albumId: 'second', note: '修改后的乐评', position: 1 }, { albumId: 'record', note: '初稿一', position: 2 }] }),
+      items: [
+        { albumId: 'second', note: '修改后的乐评', position: 1 },
+        { albumId: 'record', coverUrl: 'https://img.example/head-hunters.jpg', note: '初稿一', position: 2 },
+      ] }),
   }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
@@ -197,14 +214,74 @@ it('generates a free prompt without candidates and publishes checked unmatched a
   await user.click(checkbox);
   expect(checkbox).not.toBeChecked();
   await user.click(checkbox);
+  await user.click(editor.getByRole('button', { name: '换一张封面（1/2）' }));
+  expect(editor.getByLabelText('不存在 封面链接')).toHaveValue('https://img.example/new-cover-2.jpg');
   await user.click(editor.getByRole('button', { name: '上移 不存在' }));
   await user.click(editor.getByRole('button', { name: '发布为正式榜单' }));
   await waitFor(() => expect(window.location.hash).toBe('#archive/published'));
   expect(fetch.mock.calls.some(([path]) => path.startsWith('/api/admin/curation/candidates'))).toBe(false);
   expect(fetch).toHaveBeenCalledWith('/api/admin/curation/publish', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ title: '自由推荐', description: '', items: [
-      { albumId: 'record', note: '初稿一', position: 1 }, { newAlbum, note: '', position: 2 },
+      { albumId: 'record', coverUrl: 'https://img.example/head-hunters.jpg', note: '初稿一', position: 1 },
+      { newAlbum: { ...newAlbum, coverUrl: 'https://img.example/new-cover-2.jpg' }, note: '', position: 2 },
       { albumId: 'second', note: '初稿二', position: 3 },
     ] }),
   }));
+});
+
+it('detects a pasted free draft and publishes its unmatched album with an automatic cover', async () => {
+  const fetch = mockCatalog();
+  const user = userEvent.setup();
+  render(<AlbumListPage collectionId={collection.id} session={session} />);
+  await user.click(screen.getByRole('button', { name: /AI 策展组榜/ }));
+  const editor = within(screen.getByRole('dialog', { name: 'AI 策展组榜' }));
+  expect(editor.getByRole('button', { name: '库内候选' })).toHaveAttribute('aria-pressed', 'true');
+  const newAlbum = { title: '不存在', artistName: '未知艺人', releaseYear: 1975, styles: ['Funk'] };
+  await user.click(editor.getByLabelText('粘贴 Chat 回复'));
+  await user.paste(JSON.stringify({ title: '直接粘贴', items: [{ title: record.title }, { title: second.title }, newAlbum] }));
+  await user.click(editor.getByRole('button', { name: '解析并核验库内专辑' }));
+
+  expect(await editor.findByText('库中暂无，发布时自动新建')).toBeInTheDocument();
+  expect(editor.getByRole('button', { name: '自由推荐（不限于库内）' })).toHaveAttribute('aria-pressed', 'true');
+  const checkbox = editor.getByRole('checkbox', { name: '入选 不存在' });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toBeEnabled();
+  const coverUrl = 'https://img.example/new-cover-1.jpg';
+  expect(editor.getByLabelText('不存在 封面链接')).toHaveValue(coverUrl);
+  expect(fetch).toHaveBeenCalledWith('/api/admin/curation/lookup-covers', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ items: [
+      { title: record.title, artistName: record.artistName, releaseYear: record.releaseYear },
+      { title: newAlbum.title, artistName: newAlbum.artistName, releaseYear: newAlbum.releaseYear },
+    ] }),
+  }));
+  const publish = editor.getByRole('button', { name: '发布为正式榜单' });
+  expect(publish).toBeEnabled();
+  await user.click(publish);
+  await waitFor(() => expect(window.location.hash).toBe('#archive/published'));
+  expect(fetch).toHaveBeenCalledWith('/api/admin/curation/publish', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ title: '直接粘贴', description: '', items: [
+      { albumId: 'record', coverUrl: 'https://img.example/head-hunters.jpg', note: '初稿一', position: 1 },
+      { albumId: 'second', note: '初稿二', position: 2 },
+      { newAlbum: { ...newAlbum, coverUrl }, note: '', position: 3 },
+    ] }),
+  }));
+});
+
+it('blocks publishing when a selected album has no cover image', async () => {
+  const fetch = mockCatalog();
+  const user = userEvent.setup();
+  render(<AlbumListPage collectionId={collection.id} session={session} />);
+  await user.click(screen.getByRole('button', { name: /AI 策展组榜/ }));
+  const editor = within(screen.getByRole('dialog', { name: 'AI 策展组榜' }));
+  await user.click(editor.getByRole('button', { name: '自由推荐（不限于库内）' }));
+  const newAlbum = { title: '不存在', artistName: '未知艺人', releaseYear: 1975, styles: ['Funk'] };
+  await user.click(editor.getByLabelText('粘贴 Chat 回复'));
+  await user.paste(JSON.stringify({ title: '缺图拦截', items: [{ title: record.title }, { title: second.title }, newAlbum] }));
+  await user.click(editor.getByRole('button', { name: '解析并核验库内专辑' }));
+  const coverInput = await editor.findByLabelText('不存在 封面链接');
+  await user.clear(coverInput);
+  expect(editor.getByText('缺少专辑封面')).toBeInTheDocument();
+  expect(editor.getByText('还有 1 张缺少封面，补齐后可发布')).toBeInTheDocument();
+  expect(editor.getByRole('button', { name: '发布为正式榜单' })).toBeDisabled();
+  expect(fetch.mock.calls.some(([path]) => path === '/api/admin/curation/publish')).toBe(false);
 });
