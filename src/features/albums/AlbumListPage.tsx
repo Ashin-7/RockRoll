@@ -4,6 +4,7 @@ import { Button, Input } from '../../components/ui';
 import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
+import { AdminCatalogAuditModal } from './AdminCatalogAuditModal';
 import { AdminCollectionEditor } from './AdminCollectionEditor';
 import { AdminCollectionOrderModal } from './AdminCollectionOrderModal';
 import { AdminMissingCoversModal } from './AdminMissingCoversModal';
@@ -20,7 +21,7 @@ import './AdminCuration.css';
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
 type CurationPanel = { mode: 'collection'; collection: EditableCollection }
-  | { mode: 'missingCovers'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' };
+  | { mode: 'missingCovers'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' } | { mode: 'audit' };
 
 function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage, onAudit }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
@@ -84,8 +85,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   const { data, loading, error } = useApiData(load);
   const id = collectionId ?? data?.[0]?.id ?? '';
   const directory = data?.filter(collection => collection.title.toLowerCase().includes(query.trim().toLowerCase()));
-  const refresh = useCallback((id?: string) => {
-    clearAlbumCatalogCache({ refreshHttpCache: true });
+  const refresh = useCallback((id?: string, cacheAlreadyCleared = false) => {
+    if (!cacheAlreadyCleared) clearAlbumCatalogCache({ refreshHttpCache: true });
     setRevision(value => value + 1);
     if (id) window.location.hash = '#archive/' + encodeURIComponent(id);
   }, []);
@@ -106,6 +107,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
         <div className="curation-admin-tools" aria-label="榜单管理">
           <Button variant="primary" onClick={() => setPanel({ mode: 'create' })}>+ 新建榜单</Button>
           <Button aria-disabled={!data} onClick={() => { if (data) setPanel({ mode: 'order' }); }}>排序榜单</Button>
+          <Button onClick={() => setPanel({ mode: 'audit' })}>全库体检</Button>
         </div>
         <CollectionSync onSynced={refresh} />
       </div>
@@ -114,6 +116,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
       {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
         onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
+      {panel?.mode === 'audit' && <AdminCatalogAuditModal onClose={closePanel}
+        onSaved={() => refresh(undefined, true)} />}
       {panel?.mode === 'missingCovers' && panel.collection.id === id && <AdminMissingCoversModal
         collection={panel.collection} onClose={closePanel} onSaved={() => setRevision(value => value + 1)} />}
     </>}

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { adminAuditQueries, type AuditAlbumsQuery } from './admin-audit.js';
 import { catalogUuid, InvalidCatalogInput } from './admin-catalog-input.js';
 import { CatalogRecordNotFound } from './admin-catalog.js';
 import { adminCurationQueries, type CandidateFilters, type DraftItem, type NewCurationAlbum, type PublishDraft } from './admin-curation.js';
@@ -41,6 +42,20 @@ function readFilters(query: unknown): CandidateFilters {
     yearFrom,
     yearTo,
     limit: optionalQueryInteger(input.limit, 'limit', 1, 80) ?? 50,
+  };
+}
+
+function readAuditQuery(query: unknown): AuditAlbumsQuery {
+  const input = record(query, 'query');
+  const missing = input.missing === undefined ? 'cover' : input.missing;
+  if (missing !== 'cover' && missing !== 'styles' && missing !== 'year') invalid('missing');
+  const q = optionalText(input.q, 'q');
+  if (q.length > 100) invalid('q');
+  return {
+    missing,
+    q,
+    offset: optionalQueryInteger(input.offset, 'offset', 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    limit: optionalQueryInteger(input.limit, 'limit', 1, 50) ?? 30,
   };
 }
 
@@ -174,7 +189,7 @@ function readCollectionOrder(body: unknown): string[] {
   return ids;
 }
 
-type Curation = ReturnType<typeof adminCurationQueries>;
+type Curation = ReturnType<typeof adminCurationQueries> & ReturnType<typeof adminAuditQueries>;
 type CurationRequest = FastifyRequest<{ Params: { id?: string }; Querystring: unknown; Body: unknown }>;
 
 export function registerAdminCurationRoutes(
@@ -182,7 +197,7 @@ export function registerAdminCurationRoutes(
   requireAdmin: typeof RequireAdmin,
   database?: DatabaseConnection,
 ): void {
-  const curation = database && adminCurationQueries(database);
+  const curation = database && { ...adminCurationQueries(database), ...adminAuditQueries(database) };
 
   function register(method: 'GET' | 'POST' | 'PUT', path: string, run: (
     queries: Curation, request: CurationRequest, reply: FastifyReply, userId: string,
@@ -226,6 +241,7 @@ export function registerAdminCurationRoutes(
   register('PUT', '/collections/order', (queries, request) =>
     queries.reorderCollections(readCollectionOrder(request.body)));
   register('GET', '/curation/candidates', (queries, request) => queries.candidates(readFilters(request.query)));
+  register('GET', '/curation/audit-albums', (queries, request) => queries.auditAlbums(readAuditQuery(request.query)));
   register('POST', '/curation/resolve-draft', async (queries, request) => {
     const items = readDraft(request.body);
     return { items: await queries.resolveDraft(items, items.map(item => matchingAlbumId(item.albumId))) };

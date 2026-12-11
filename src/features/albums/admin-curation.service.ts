@@ -10,6 +10,14 @@ export interface CurationAlbum {
   coverUrl: string;
 }
 
+export type AuditMissingField = 'cover' | 'styles' | 'year';
+export type AuditAlbumItem = CurationAlbum & { albumType: AlbumType };
+export interface AuditAlbumsResult {
+  counts: { missingCover: number; missingStyles: number; missingYear: number };
+  total: number;
+  items: AuditAlbumItem[];
+}
+
 export interface AdminCollectionItem extends Omit<CurationAlbum, 'id'> {
   itemId: string;
   albumId: string;
@@ -77,6 +85,10 @@ export const listCollectionItems = (id: string) => apiGet<AdminCollectionItem[]>
 export const listCurationCandidates = (filters: {
   q?: string; style?: string; yearFrom?: number; yearTo?: number; limit?: number;
 }) => apiGet<CurationCandidate[]>(apiQuery(curationPath + '/candidates', filters));
+
+export const listAdminAuditAlbums = (filters: {
+  missing: AuditMissingField; q: string; offset: number; limit: number;
+}): Promise<AuditAlbumsResult> => apiGet(apiQuery(curationPath + '/audit-albums', filters));
 
 export const resolveCurationDraft = (items: DraftItem[]) =>
   apiPost<{ items: ResolvedDraftItem[] }>(curationPath + '/resolve-draft', { items });

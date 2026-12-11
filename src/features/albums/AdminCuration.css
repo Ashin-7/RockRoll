@@ -562,3 +562,26 @@
   .missing-covers__input { grid-template-columns: minmax(0, 1fr); }
   .missing-covers__input > .ui-button { justify-self: start; }
 }
+
+.catalog-audit__tabs .ui-button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.catalog-audit__search,
+.catalog-audit__row .ui-field { min-width: 0; }
+
+.catalog-audit__row .ui-field { gap: var(--space-1); }
+.catalog-audit__row .ui-textarea { min-height: 0; }
+.catalog-audit__row .curation-album a { font-weight: 600; }
+
+@media (min-width: 42rem) {
+  .catalog-audit__row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+  }
+
+  .catalog-audit__row > p,
+  .catalog-audit__row .missing-covers__candidates { grid-column: 1 / -1; }
+}

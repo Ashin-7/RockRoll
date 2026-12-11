@@ -17,7 +17,7 @@
 
 ## 2. 当前真实资产与运行环境
 
-- `main` 与本地 `origin/main` 跟踪引用均为 `1495f93`。Batch 9 与 Batch 10 改动均位于本地工作区，待用户确认后一并提交推送并部署。
+- `main` 与本地 `origin/main` 跟踪引用均为 `6da4394`（Batch 9 + Batch 10 已部署至香港 ECS）。Batch 11A 改动位于本地工作区，待用户确认后提交推送并部署。
 - **云端真实资产（香港 ECS `47.86.226.151` 已上线运行）**：
   - 全新建库 + Anontraveler 全自动同步（505/505 零失败）：`archive_collections` **505**、`artists` **11,640**、`albums` **15,862**（含封面 15,736、含曲风 13,831）、`archive_items` **25,947**（含乐评 8,617）。
   - 站长账号（`admin`）已创建并设密；每日 `03:30` 自动 `pg_dump` 备份 cron 与每周一次（168h）Anontraveler 自动增量同步已启用。
@@ -43,11 +43,14 @@
 - [x] **Batch 7.2 站长榜单排序工作台**：左栏支持拖拽、位次直达和快捷调序，右栏支持 505 榜单多关键词搜索、筛选、加入与定位。保存后刷新公开目录和默认榜单。
 - [x] **Batch 8 公开专辑封面缓存**。榜单、专辑详情和艺人详情走同源封面接口，回源时显示骨架，失败时回退黑胶占位。缓存写入已有文件卷的 `covers/`，支持按唯一 URL 批量预热。
 - [x] **Batch 9 站长专辑快捷编辑**。站长可在公开详情页编辑专辑资料、搜索和选择候选封面。保存后刷新公开详情和榜单缓存，封面地址变更时立即使用新版本。
-- [x] **Batch 10 艺人详情站长编辑 + 榜单缺封面体检/批量补封面**。站长可在艺人详情页编辑艺人基础信息与简介；在榜单页可扫描全榜单缺封面专辑，按 40 条分批检索候选封面并批量保存。
+- [x] **Batch 10 艺人详情站长编辑 + 榜单缺封面体检/批量补封面**。站长可在艺人详情页编辑艺人基础信息与简介；在榜单页可扫描全榜单缺封面专辑，按 40 条分批检索候选封面并批量保存（已上线 ECS `6da4394`）。
+- [x] **Batch 11A 站长全库资料体检与批量补齐**。后端新增 `GET /api/admin/curation/audit-albums`（支持 `cover/styles/year` 缺失筛选、关键词检索、分页与全库计数）；前端顶栏站长区新增「全库体检」工作台，支持批量搜补封面及就地补齐曲风与年份。
 
 ## 4. 当前验证结果（Node v20.20.2）
 
-- **Batch 9 + Batch 10 本地沙箱外验收通过**：`npx vitest run src/features/artists src/features/albums --maxWorkers=2`（**10 files / 70 tests 全部通过**）；`npm run build`（`tsc -b && vite build`）0 错误，前端主包 `343.23 kB`（gzip `106.51 kB`）。
+- **Batch 11A 本地沙箱外验收通过**：`npx vitest run server/test/admin-audit.test.ts server/test/admin-curation.test.ts src/features/albums --maxWorkers=2`（**10 files / 144 tests 全部通过**）；`npm run server:build` 与 `npm run build` 均 0 错误，前端主包 `349.72 kB`（gzip `108.15 kB`）。
+- **Batch 8 ECS 封面缓存实测通过**：同一公开封面实测 `MISS 1,679 ms -> HIT 5 ms -> 304 HIT`；50 张预热 `{"hit":25,"cached":0,"failed":25}`，`/app/data/files/covers` 当前占用 `320.7 MB`。
+- **Batch 9 + Batch 10 本地沙箱外验收并上线 ECS（`6da4394`）**：`artists` + `albums` 10 files / 70 tests 通过，容器 `/health` 返回 ok。
 - Batch 8 的后端构建、前端类型检查和进程内 Vite 生产打包已通过。标准 Vitest 遇到 `spawn EPERM`，进程内运行的 22 个定向文件共 182 项通过。预热 CLI 的帮助和非法参数检查通过。
 - **Batch 7.2 本地验证**：`npx tsc -b` 通过。标准 Vitest 和 Vite 配置加载遇到 `spawn EPERM`，进程内验证通过 7 个文件、54 项用例及 Vite 生产打包。Chromium 启动受沙箱限制，桌面与窄屏实机验收待完成。
 - **Batch 7.1 本地验证**：`npm run server:build` 通过。标准 Vitest 遇到 `spawn EPERM`，改用进程内配置后 177 项通过。专用 PostgreSQL 测试库未配置，4 项集成用例跳过。
