@@ -7,7 +7,7 @@ export interface CoverLookupQuery {
 export interface CoverLookupResult {
   coverUrl: string;
   candidates: string[];
-  source: 'douban' | 'itunes' | 'coverartarchive' | 'none';
+  source: 'kugou' | 'douban' | 'itunes' | 'coverartarchive' | 'none';
 }
 
 export type CoverLookupFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -33,6 +33,17 @@ interface CoverArtArchiveResponse {
     image?: string;
     thumbnails?: Record<string, string>;
   }[];
+}
+
+interface KugouSearchResponse {
+  data?: {
+    info?: {
+      albumname?: string;
+      singername?: string;
+      publishtime?: string;
+      imgurl?: string;
+    }[];
+  };
 }
 
 interface DoubanSearchResponse {
@@ -151,6 +162,49 @@ async function fetchJson<T>(fetchImpl: CoverLookupFetch, url: string, headers?: 
   } catch {
     return null;
   }
+}
+
+function upgradeKugouArtwork(url: string): string {
+  const secure = url.replace(/^http:\/\//i, 'https://');
+  return secure.replace(/\{size\}/gi, '400');
+}
+
+async function searchKugouTerm(query: CoverLookupQuery, term: string, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const url = 'http://mobilecdn.kugou.com/api/v3/search/album?format=json&page=1&pagesize=8&keyword=' + encodeURIComponent(term);
+  const payload = await fetchJson<KugouSearchResponse>(fetchImpl, url, {
+    'user-agent': BROWSER_USER_AGENT,
+    accept: 'application/json',
+  });
+  const items = payload?.data?.info ?? [];
+  if (!items.length) return [];
+
+  const ranked = items
+    .map(item => {
+      if (!item.imgurl) return null;
+      const score = scoreCandidate(
+        query,
+        item.albumname ?? '',
+        item.singername ?? '',
+        parseReleaseYear(item.publishtime),
+      );
+      if (score < 55) return null;
+      const upgraded = upgradeKugouArtwork(item.imgurl);
+      return isHttpUrl(upgraded) ? { url: upgraded, score } : null;
+    })
+    .filter((entry): entry is { url: string; score: number } => entry !== null)
+    .sort((a, b) => b.score - a.score);
+
+  return [...new Set(ranked.map(entry => entry.url))].slice(0, 5);
+}
+
+async function lookupFromKugou(query: CoverLookupQuery, fetchImpl: CoverLookupFetch): Promise<string[]> {
+  const title = query.title.trim();
+  const artist = query.artistName.trim();
+  if (!title) return [];
+  const fullTerm = [artist, title].filter(Boolean).join(' ');
+  const first = await searchKugouTerm(query, fullTerm, fetchImpl);
+  if (first.length || !artist) return first;
+  return searchKugouTerm(query, title, fetchImpl);
 }
 
 function upgradeDoubanArtwork(url: string): string {
@@ -301,13 +355,17 @@ export async function lookupSingleAlbumCover(
 ): Promise<CoverLookupResult> {
   const hasCjk = CJK_PATTERN.test(query.title + ' ' + query.artistName);
   if (hasCjk) {
-    const douban = await lookupFromDouban(query, fetchImpl);
-    if (douban.length) return { coverUrl: douban[0], candidates: douban, source: 'douban' };
+    const kugou = await lookupFromKugou(query, fetchImpl);
+    if (kugou.length) return { coverUrl: kugou[0], candidates: kugou, source: 'kugou' };
     const itunes = await lookupFromItunes(query, fetchImpl);
     if (itunes.length) return { coverUrl: itunes[0], candidates: itunes, source: 'itunes' };
+    const douban = await lookupFromDouban(query, fetchImpl);
+    if (douban.length) return { coverUrl: douban[0], candidates: douban, source: 'douban' };
   } else {
     const itunes = await lookupFromItunes(query, fetchImpl);
     if (itunes.length) return { coverUrl: itunes[0], candidates: itunes, source: 'itunes' };
+    const kugou = await lookupFromKugou(query, fetchImpl);
+    if (kugou.length) return { coverUrl: kugou[0], candidates: kugou, source: 'kugou' };
     const douban = await lookupFromDouban(query, fetchImpl);
     if (douban.length) return { coverUrl: douban[0], candidates: douban, source: 'douban' };
   }

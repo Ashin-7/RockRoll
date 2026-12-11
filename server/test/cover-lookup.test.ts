@@ -53,6 +53,9 @@ describe('cover lookup', () => {
       if (url.startsWith('https://itunes.apple.com/')) {
         return jsonResponse({ results: [] });
       }
+      if (url.startsWith('http://mobilecdn.kugou.com/')) {
+        return jsonResponse({ data: { info: [] } });
+      }
       if (url.startsWith('https://m.douban.com/')) {
         return jsonResponse({ subjects: { items: [] } });
       }
@@ -121,8 +124,41 @@ describe('cover lookup', () => {
     ]);
   });
 
-  it('prefers Douban music for CJK albums and upgrades cover URL to large size', async () => {
+  it('prefers Kugou for CJK albums and upgrades {size} artwork to 400 HTTPS', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toContain('http://mobilecdn.kugou.com/api/v3/search/album');
+      return jsonResponse({
+        data: {
+          info: [
+            {
+              albumname: '狂人农场的往事(pt.1)',
+              singername: '苏紫旭&The Paramecia',
+              publishtime: '2021-03-09 00:00:00',
+              imgurl: 'http://imge.kugou.com/stdmusic/{size}/20220626/20220626103610952222.jpg',
+            },
+          ],
+        },
+      });
+    });
+
+    const result = await lookupSingleAlbumCover(
+      { title: '狂人农场的往事', artistName: '苏紫旭 & The Paramecia', releaseYear: 2021 },
+      fetchMock,
+    );
+
+    expect(result.source).toBe('kugou');
+    expect(result.coverUrl).toBe('https://imge.kugou.com/stdmusic/400/20220626/20220626103610952222.jpg');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to Douban music for CJK albums when Kugou and iTunes miss', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.startsWith('http://mobilecdn.kugou.com/')) {
+        return jsonResponse({ data: { info: [] } });
+      }
+      if (url.startsWith('https://itunes.apple.com/')) {
+        return jsonResponse({ results: [] });
+      }
       expect(url).toContain('https://m.douban.com/rexxar/api/v2/search');
       return jsonResponse({
         subjects: {
@@ -155,13 +191,12 @@ describe('cover lookup', () => {
 
     expect(result.source).toBe('douban');
     expect(result.coverUrl).toBe('https://img3.doubanio.com/view/subject/l/public/s35498218.jpg');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to iTunes CN/TW with CJK character overlap when Douban misses', async () => {
+  it('falls back to iTunes CN/TW with CJK character overlap when Kugou misses', async () => {
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.startsWith('https://m.douban.com/')) {
-        return jsonResponse({ subjects: { items: [] } });
+      if (url.startsWith('http://mobilecdn.kugou.com/')) {
+        return jsonResponse({ data: { info: [] } });
       }
       if (url.includes('country=CN')) {
         return jsonResponse({ results: [] });

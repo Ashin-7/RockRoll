@@ -10,7 +10,7 @@ import './AdminCuration.css';
 
 type FieldErrors = { title?: string; releaseYear?: string; coverUrl?: string };
 
-const coverSources = { douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
+const coverSources = { kugou: '酷狗音乐', douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
 
 function isHttpCover(url: string): boolean {
   try {

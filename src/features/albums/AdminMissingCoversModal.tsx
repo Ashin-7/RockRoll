@@ -10,7 +10,7 @@ import './AdminCuration.css';
 
 const scanPageSize = 100;
 const lookupBatchSize = 40;
-const sourceLabels = { douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
+const sourceLabels = { kugou: '酷狗音乐', douban: '豆瓣音乐', itunes: 'iTunes', coverartarchive: 'Cover Art Archive', none: '' };
 
 type CoverRow = {
   album: AlbumCollectionAlbumSummary;

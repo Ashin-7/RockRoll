@@ -42,7 +42,7 @@ export interface CoverLookupQuery {
 export interface CoverLookupResult {
   coverUrl: string;
   candidates: string[];
-  source: 'douban' | 'itunes' | 'coverartarchive' | 'none';
+  source: 'kugou' | 'douban' | 'itunes' | 'coverartarchive' | 'none';
 }
 
 // 豆瓣等防盗链源在编辑弹窗预览时走站长同源预览代理，避免浏览器 403/418 裂图。
