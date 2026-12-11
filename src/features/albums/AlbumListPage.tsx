@@ -6,6 +6,7 @@ import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
 import { AdminCollectionEditor } from './AdminCollectionEditor';
 import { AdminCollectionOrderModal } from './AdminCollectionOrderModal';
+import { AdminMissingCoversModal } from './AdminMissingCoversModal';
 import { AiCurationModal } from './AiCurationModal';
 import { AlbumCards } from './AlbumCards';
 import { CollectionSync } from './CollectionSync';
@@ -18,11 +19,13 @@ import './AdminCuration.css';
 
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
-type CurationPanel = { mode: 'collection'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' };
+type CurationPanel = { mode: 'collection'; collection: EditableCollection }
+  | { mode: 'missingCovers'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' };
 
-function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage }: {
+function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage, onAudit }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
   onManage: (collection: EditableCollection) => void;
+  onAudit: (collection: EditableCollection) => void;
 }) {
   const [filter, setFilter] = useState({ style: '', page: 0 });
   const { style, page } = filter;
@@ -42,7 +45,10 @@ function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, 
         {isAdmin && /^https?:\/\//i.test(header.sourceUrl) && <> · <a href={header.sourceUrl} target="_blank" rel="noreferrer">查看来源 ↗</a></>}
       </p>
       {header.description && <details><summary>榜单简介</summary><p className="review-text">{header.description}</p></details>}
-      {isAdmin && editable && <Button onClick={() => onManage(editable)}>管理此榜单</Button>}
+      {isAdmin && editable && <div className="curation-admin-tools collection-heading__actions">
+        <Button onClick={() => onManage(editable)}>管理此榜单</Button>
+        <Button onClick={() => onAudit(editable)}>缺封面体检</Button>
+      </div>}
     </header>}
     <div className="collection-toolbar">
       <StylePicker styles={styles} value={style} onChange={genre => setFilter({ style: genre, page: 0 })} />
@@ -108,6 +114,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
       {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
         onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
+      {panel?.mode === 'missingCovers' && panel.collection.id === id && <AdminMissingCoversModal
+        collection={panel.collection} onClose={closePanel} onSaved={() => setRevision(value => value + 1)} />}
     </>}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">
@@ -138,7 +146,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       </aside>
       {id ? <CollectionPage key={id} id={id} option={data?.find(collection => collection.id === id)}
         signedIn={Boolean(session)} isAdmin={isAdmin} reviews={reviews} onViewChange={setReviews} revision={revision}
-        onManage={collection => setPanel({ mode: 'collection', collection })} />
+        onManage={collection => setPanel({ mode: 'collection', collection })}
+        onAudit={collection => setPanel({ mode: 'missingCovers', collection })} />
         : <section><h1>榜单</h1>{loading ? <p role="status">正在加载榜单…</p> : <p>{error || '暂无公开榜单。'}</p>}</section>}
     </div>
   </>;

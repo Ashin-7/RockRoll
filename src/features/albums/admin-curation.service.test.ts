@@ -1,6 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dataResponse, errorResponse } from '../../test/apiResponses';
-import { buildCurationPrompt, buildFreeCurationPrompt, buildReviewPrompt, parseCurationDraftJson, saveCollectionOrder } from './admin-curation.service';
+import { buildCurationPrompt, buildFreeCurationPrompt, buildReviewPrompt, parseCurationDraftJson, saveCollectionOrder, updateAdminAlbum } from './admin-curation.service';
+
+describe('updateAdminAlbum', () => {
+  it('patches the encoded album path with the supplied fields', async () => {
+    const request = vi.fn().mockResolvedValue(dataResponse({ id: 'album/one' }));
+    vi.stubGlobal('fetch', request);
+    const fields = { title: 'Head Hunters', releaseYear: null, albumType: 'live', coverUrl: null, styles: ['Jazz'], notes: '简介' } as const;
+    const payload = { ...fields, styles: [...fields.styles] };
+    await expect(updateAdminAlbum('album/one', payload)).resolves.toEqual({ id: 'album/one' });
+    expect(request).toHaveBeenCalledWith('/api/admin/albums/album%2Fone', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify(payload), credentials: 'same-origin',
+    }));
+  });
+
+  it('propagates the API permission error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(errorResponse(403, 'FORBIDDEN')));
+    await expect(updateAdminAlbum('album', { coverUrl: null })).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+  });
+});
 
 describe('saveCollectionOrder', () => {
   it.each([{ orderedIds: ['second', 'first'] }, { orderedIds: [] }])('sends the complete queue via PUT ($orderedIds)', async result => {

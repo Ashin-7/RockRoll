@@ -57,8 +57,17 @@ Step 0 基线与文档收口（已完成）
 ### Batch 8｜公开专辑封面缓存
 
 - [x] 完成同源磁盘缓存、三处公开封面接入、骨架和黑胶占位，以及预热 CLI。本地构建、类型检查及定向回归通过。
-- [ ] **下一个推荐任务**。随 Step 3.4 经用户确认发布后，在 ECS 对同一公开封面核对 `MISS`、`HIT` 和 `304`，记录缓存命中耗时及 `data/files/covers` 的增长，验收双主题与减少动态效果。
+- [ ] 随 Step 3.4 经用户确认发布后，在 ECS 对同一公开封面核对 `MISS`、`HIT` 和 `304`，记录缓存命中耗时及 `data/files/covers` 的增长，验收双主题与减少动态效果。
 - [ ] 在 ECS 先运行 `docker compose exec app node server/dist/warm-covers-cli.js --limit 50 --concurrency 4 --delay-ms 100`。确认 `hit`、`cached`、`failed` 与卷用量后，再决定全量预热。
+
+### Batch 9｜站长专辑快捷编辑
+
+- [x] 专辑详情接入站长编辑、封面候选搜索与实时预览。保存后刷新详情和同源封面版本。沙箱外单测与 `npm run build` 均通过。
+
+### Batch 10｜艺人详情站长编辑 + 榜单缺封面体检/批量补封面
+
+- [x] 艺人详情页接入站长编辑弹窗（复用 `PATCH /api/admin/artists/:id`）；榜单页接入缺封面体检与分批（每批最多 40 条）搜封面/批量保存（复用 `lookup-covers` 与 `PATCH /api/admin/albums/:id`）。`artists` + `albums` 共 10 文件 70 项单测与 `npm run build` 全绿。
+- [ ] **下一个推荐任务**：经用户确认后，一并提交推送 Batch 9 + Batch 10 并滚动部署香港 ECS（`47.86.226.151`），随后在真实线上环境用站长与普通账号做浅/深双主题与窄屏验收（含专辑编辑、艺人编辑、榜单缺封面体检与 Batch 8 封面预热）。
 
 ## 下一轮最小读取清单
 
@@ -66,6 +75,7 @@ Step 0 基线与文档收口（已完成）
 - `docs/PROJECT_STATUS.md`
 - `docs/NEXT_TASKS.md`
 - `docs/SESSION_HANDOFF.md`
+- Batch 9 验收仅读取 `src/features/albums/` 中的 `AdminAlbumEditorModal.tsx`、`AlbumDetailPage.tsx`、`AlbumDetailPage.test.tsx` 与对应样式。核对接口时补读 `admin-curation.service.ts`、`albums.service.ts`。
 - Batch 8 联合验收可仅读取 `server/src/{cover-cache,public-catalog-routes,warm-covers-cli}.ts`、`server/test/cover-cache.test.ts`、`src/components/ui/AlbumCover.tsx` 和 `docker-compose.yml`。
 - Batch 7 联合验收仅读取 `src/features/albums/` 中的排序工作台、目录与相关测试。验证数据库时补读 `server/test/public-albums.postgres.test.ts`，接口约定见会话交接。
 - Batch 6 复核仅读取 `.tmp/HANDOFF_TO_CODEX.md`、`server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下策展相关文件。

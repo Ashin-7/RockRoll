@@ -99,7 +99,7 @@ export default function App() {
     albums: <AlbumListPage collectionId={albumListId} session={session ?? null} />,
     albumDetail: <AlbumDetailPage key={id} albumId={id} session={session ?? null} />,
     artists: <ArtistListPage />,
-    artistDetail: <ArtistDetailPage key={id} artistId={id} />,
+    artistDetail: <ArtistDetailPage key={id} artistId={id} session={session ?? null} />,
     practice: null,
     songDetail: null,
     auth: <AuthPage onSignIn={handleSignIn} />,

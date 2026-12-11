@@ -2,29 +2,33 @@
 
 更新于 2026-12-11
 
-## Batch 8 完成项
+## 本轮完成内容（Batch 10，Codex `gpt-6.2-sol` + `medium`）
 
-- `GET /api/albums/:id/cover` 仅查询公开专辑的 `cover_url`。磁盘缓存位于 `ROCKROLL_FILES_DIR/covers/<hash前2位>/`，以 URL 的 SHA-256 为键。同进程并发请求合并，成功后以临时文件和重命名落盘。
-- 回源只使用 HTTP(S)，固定连接到校验过的公网 DNS 地址，逐跳复验且最多重定向 3 次。响应限指定图片类型、5 MiB 和 12 秒，失败返回 `502` 和 `Cache-Control: no-store`。
-- 榜单、专辑详情和艺人详情共用同源封面逻辑，URL 版本随原地址变化。加载显示骨架，成功淡入，失败显示黑胶。编辑表单继续使用原 URL。同一个原 URL 的图片内容若被替换，需要更新 URL 才会生成新的缓存版本。
-- 预热 CLI 按公开专辑的唯一非空 URL 处理，跳过已有缓存。`--limit` 按唯一 URL 计数，并发默认 4，每个工作任务的回源间隔默认 100 ms。输出 `hit`、`cached`、`failed`，存在失败时退出码为 `1`。
-- `main` 与本地 `origin/main` 跟踪引用均为 `4dbe12d`，Batch 8 改动位于工作区。
+- **艺人详情站长编辑**：
+  - `App.tsx` 向 `ArtistDetailPage` 传入 `session`，仅 `session?.role === 'admin'` 显示「编辑艺人」按钮。
+  - 新增 `AdminArtistEditorModal.tsx`，复用 `PATCH /api/admin/artists/:id` 维护名称、国家/地区、起止年份（1900–2100 且结束年份不早于开始年份）与简介；空国家/空年份提交为 `null`，保存失败保留表单草稿，成功后带 `revision` 刷新艺人详情。
+- **榜单缺封面体检 / 批量补封面**：
+  - `AlbumListPage.tsx` 在站长当前榜单头部新增「缺封面体检」按钮。
+  - 新增 `AdminMissingCoversModal.tsx`，分页扫描当前榜单全部专辑并按 `album.id` 去重筛选缺封面项；支持按每批最多 40 条批量检索封面、切换候选封面、手填 HTTP/HTTPS 链接、全选/取消全选与逐条保存。保存成功项会刷新榜单缓存并从待处理列表移除，部分失败时保留失败项错误信息供重试。
+- 工作区保留了 Batch 9 与 Batch 10 全部改动，尚未提交推送或部署（`output/playwright/archive-detail-{desktop,mobile}.png` 不纳入 Git）。
 
 ## 修改文件
 
-- 后端 `server/src/{app,cover-cache,public-albums,public-catalog-routes,warm-covers-cli}.ts`。
-- 后端测试 `server/test/{cover-cache,anontraveler-sync,app,auth}.test.ts`、`server/test/private-api-test-helpers.ts`。
-- 前端 `src/components/ui/{AlbumCover.tsx,ui.test.tsx}`、`src/styles/global.css`、`src/features/albums/{AlbumCards.tsx,AlbumDetailPage.tsx,AlbumDetailPage.test.tsx,AlbumListPage.test.tsx}`、`src/features/artists/ArtistDetailPage.test.tsx`。
-- 文档 `docs/{PROJECT_STATUS,NEXT_TASKS,SESSION_HANDOFF}.md`。
+- **Batch 10**：`src/App.tsx`、`src/features/artists/{artists.service.ts,ArtistDetailPage.tsx,AdminArtistEditorModal.tsx,ArtistDetailPage.css,ArtistDetailPage.test.tsx}`、`src/features/albums/{AlbumListPage.tsx,AdminMissingCoversModal.tsx,AdminCuration.css,AdminMissingCoversModal.test.tsx}`。
+- **Batch 9（工作区已有）**：`src/features/albums/{AdminAlbumEditorModal.tsx,AlbumDetailPage.tsx,AlbumDetailPage.css,AlbumDetailPage.test.tsx,AdminCuration.css,admin-curation.service.ts,admin-curation.service.test.ts,albums.service.ts}`。
+- **文档**：`docs/{PROJECT_STATUS,NEXT_TASKS,SESSION_HANDOFF}.md`。
 
-## 验证与未完成项
+## 验证命令与结果（Node v20.20.2）
 
-- Node `v20.20.2` 下 `npm run server:build`、`npx tsc -b` 均通过。标准 Vitest 遇 `spawn EPERM`，用进程内 `startVitest` 配置 `config: false`、`pool: 'threads'`、`maxWorkers: 2`、`resolve.preserveSymlinks: true` 运行 22 个定向文件，共 182 项通过。
-- 进程内 Vite 生产打包通过，检查了产物内的骨架、淡入和减少动态效果规则。Chromium 启动遇到 `spawn EPERM`，沙箱外执行的审批请求未能发起。
-- 预热 CLI 的 `--help` 和非法参数退出码已验证。ECS 实际回源、计时、卷用量和预热待验。发布后可用 `docker compose exec app node server/dist/warm-covers-cli.js --limit 50 --concurrency 4 --delay-ms 100` 小批验证。
-- Batch 7 联合验收仍在 `docs/NEXT_TASKS.md`，含浏览器流程和带专用数据库的 PostgreSQL 用例。
+- `npx vitest run src/features/artists src/features/albums --maxWorkers=2`：**10 passed (70 tests)**，耗时 18.08s。
+- `npm run build`（`tsc -b && vite build`）：**0 错误**，前端主包 `343.23 kB`（gzip `106.51 kB`）。
 
-## 下一轮提示词
+## 未完成事项
+
+- 经用户确认后，提交推送 Batch 9 + Batch 10 至 `origin/main` 并滚动部署香港 ECS `47.86.226.151`。
+- 线上实机浏览器验收 Batch 8（封面缓存命中与预热 CLI）、Batch 9（专辑编辑）、Batch 10（艺人编辑 + 缺封面体检）及浅/深双主题与窄屏表现。
+
+## 下一轮推荐提示词
 
 ```text
 继续 RockRoll 项目开发。
@@ -33,9 +37,9 @@
 - docs/PROJECT_STATUS.md
 - docs/NEXT_TASKS.md
 - docs/SESSION_HANDOFF.md
-- docs/NEXT_TASKS.md 中列出的 Batch 8 封面缓存文件
+- 当前任务相关目录
 
-继续 docs/NEXT_TASKS.md 中的 Batch 8 联合验收。先验证少量封面的 MISS、HIT、304、磁盘用量及浏览器骨架。
+继续 docs/NEXT_TASKS.md 中的下一个任务。
 不要扫描整个仓库。
 不要运行 npm install。
 不要做架构重构。

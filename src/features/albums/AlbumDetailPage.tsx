@@ -1,11 +1,13 @@
 
 import { useCallback, useState } from 'react';
+import { Button } from '../../components/ui';
 import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCover';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
 import { fileContentUrl, listFiles } from '../library/media.service';
 import { getPracticeSummary } from '../practice/practice.service';
 import { listSongs } from '../songs/songs.service';
+import { AdminAlbumEditorModal } from './AdminAlbumEditorModal';
 import { formatRank, StyleTags } from './AlbumCards';
 import { getAlbumById } from './albums.service';
 import { QuickPracticeSong } from './QuickPracticeSong';
@@ -40,8 +42,11 @@ function AlbumPractice({ albumId, revision }: { albumId: string; revision: numbe
 }
 
 export function AlbumDetailPage({ albumId, session }: { albumId: string | null; session: AuthSession | null }) {
-  const [revision, setRevision] = useState(0);
-  const load = useCallback(() => albumId ? getAlbumById(albumId) : Promise.resolve(null), [albumId]);
+  const [practiceRevision, setPracticeRevision] = useState(0);
+  const [albumRevision, setAlbumRevision] = useState(0);
+  const [editorSessionId, setEditorSessionId] = useState<string | null>(null);
+  const adminSession = session?.role === 'admin' ? session : null;
+  const load = useCallback(() => albumId ? getAlbumById(albumId) : Promise.resolve(null), [albumId, albumRevision]);
   const { data: album, loading, error } = useApiData(load);
 
   return <article className="album-detail">
@@ -58,8 +63,11 @@ export function AlbumDetailPage({ albumId, session }: { albumId: string | null; 
           <p className="muted">{[album.releaseYear, albumTypes[album.albumType]].filter(Boolean).join(' · ')}</p>
           <StyleTags styles={album.styles} />
           {album.notes && <details><summary>专辑简介</summary><p className="review-text">{album.notes}</p></details>}
-          {session && <QuickPracticeSong key={session.id} id={album.id} title={album.title} detail
-            onAdded={() => setRevision(value => value + 1)} />}
+          {session && <div className="album-detail__actions">
+            <QuickPracticeSong key={session.id} id={album.id} title={album.title} detail
+              onAdded={() => setPracticeRevision(value => value + 1)} />
+            {adminSession && <Button onClick={() => setEditorSessionId(adminSession.id)}>编辑专辑</Button>}
+          </div>}
         </div>
       </header>
       <div className="album-detail__columns">
@@ -76,9 +84,14 @@ export function AlbumDetailPage({ albumId, session }: { albumId: string | null; 
         </section>
         <aside className="album-detail__practice">
           <h2>我的练琴关联</h2>
-          {session ? <AlbumPractice key={session.id} albumId={album.id} revision={revision} /> : <p><a href="#auth">登录</a>后查看练琴曲目和附件。</p>}
+          {session ? <AlbumPractice key={session.id} albumId={album.id} revision={practiceRevision} /> : <p><a href="#auth">登录</a>后查看练琴曲目和附件。</p>}
         </aside>
       </div>
+      {adminSession && editorSessionId === adminSession.id && <AdminAlbumEditorModal key={album.id} album={album}
+        onClose={() => setEditorSessionId(null)} onSaved={() => {
+          setEditorSessionId(null);
+          setAlbumRevision(value => value + 1);
+        }} />}
     </>}
   </article>;
 }

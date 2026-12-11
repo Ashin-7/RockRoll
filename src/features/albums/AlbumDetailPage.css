@@ -1,8 +1,8 @@
 
-.album-detail__head { display: grid; grid-template-columns: min(220px, 32%) 1fr; gap: clamp(.8rem, 3vw, 2rem); align-items: center; margin: 1rem 0 1.75rem; }
+.album-detail__head { display: grid; grid-template-columns: min(220px, 32%) minmax(0, 1fr); gap: clamp(.8rem, 3vw, 2rem); align-items: center; margin: 1rem 0 1.75rem; }
 .album-detail__head h1 { margin: 0 0 .45rem; }
 .album-detail__head p { margin: .3rem 0; }
-.album-detail__head .record-practice-action { margin-top: .85rem; }
+.album-detail__actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); margin-top: .85rem; }
 .album-detail__columns { display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); gap: clamp(1rem, 4vw, 3rem); align-items: start; }
 .album-detail__columns h2 { margin: 0 0 .75rem; }
 .album-ranking { display: grid; grid-template-columns: 4.5ch minmax(0, 1fr); gap: .6rem; padding: .85rem 0; border-top: 1px solid var(--color-border); }

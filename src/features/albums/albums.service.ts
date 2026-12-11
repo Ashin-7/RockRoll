@@ -45,7 +45,7 @@ export function clearAlbumCatalogCache({ refreshHttpCache = false } = {}): void 
 }
 
 export function getAlbumById(id: string): Promise<AlbumDetail | null> {
-  return apiGetOrNull(endpoint + '/' + encodeURIComponent(id));
+  return apiGetOrNull(apiQuery(endpoint + '/' + encodeURIComponent(id), { catalogRevision }));
 }
 
 export function listAlbumCollectionOptions(): Promise<AlbumCollectionOption[]> {

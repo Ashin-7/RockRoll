@@ -1,0 +1,52 @@
+.artist-detail__heading,
+.artist-editor__header,
+.artist-editor__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.artist-detail__heading,
+.artist-editor__header { justify-content: space-between; }
+.artist-detail__heading h1,
+.artist-editor__header h2 { margin: 0; overflow-wrap: anywhere; }
+
+.artist-editor {
+  box-sizing: border-box;
+  width: min(36rem, calc(100% - 2 * var(--space-3)));
+  max-height: calc(100% - 2 * var(--space-3));
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-panel);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-md);
+  overscroll-behavior: contain;
+}
+
+.artist-editor::backdrop {
+  background: color-mix(in srgb, var(--color-control-border) 65%, transparent);
+}
+
+.artist-editor__header,
+.artist-editor__form { padding: var(--space-3) var(--space-4); }
+.artist-editor__header { border-bottom: 1px solid var(--color-border); }
+
+.artist-editor__form,
+.artist-editor__fields,
+.artist-editor__years {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.artist-editor__fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.artist-editor__years { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.artist-editor__form p { margin: 0; }
+.artist-editor__actions { justify-content: flex-end; }

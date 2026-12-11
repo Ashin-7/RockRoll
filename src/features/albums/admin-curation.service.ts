@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiQuery } from '../../lib/api';
+import type { AlbumType } from './album.types';
 
 export interface CurationAlbum {
   id: string;
@@ -82,6 +83,10 @@ export const resolveCurationDraft = (items: DraftItem[]) =>
 
 export const lookupCurationCovers = (items: CoverLookupQuery[]) =>
   apiPost<{ items: CoverLookupResult[] }>(curationPath + '/lookup-covers', { items });
+
+export const updateAdminAlbum = (id: string, fields: {
+  title?: string; releaseYear?: number | null; albumType?: AlbumType; notes?: string; coverUrl?: string | null; styles?: string[];
+}) => apiPatch<{ id: string }>('/api/admin/albums/' + encodeURIComponent(id), fields);
 
 export const publishCurationDraft = (draft: PublishDraft) =>
   apiPost<{ collectionId: string; title: string; itemCount: number; createdAlbumCount: number }>(curationPath + '/publish', draft);
