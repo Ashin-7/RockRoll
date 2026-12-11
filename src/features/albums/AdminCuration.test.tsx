@@ -297,3 +297,34 @@ it('blocks publishing without a cover and supports retrying or entering a cover 
     method: 'POST', body: expect.stringContaining('"coverUrl":"https://img.example/manual.jpg"'),
   }));
 });
+
+it('exports current collection JSON and replaces items in place when editing by JSON', async () => {
+  const fetch = mockCatalog();
+  const user = userEvent.setup();
+  render(<AlbumListPage collectionId={collection.id} session={session} />);
+  await user.click(await screen.findByRole('button', { name: 'JSON 修改榜单' }));
+  const editor = within(screen.getByRole('dialog', { name: 'JSON 修改榜单' }));
+  await user.click(editor.getByRole('button', { name: '载入当前榜单 JSON' }));
+  const input = await editor.findByLabelText<HTMLTextAreaElement>('新榜单 JSON');
+  await waitFor(() => expect(input.value).toContain(record.title));
+  await user.clear(input);
+  await user.click(input);
+  await user.paste(JSON.stringify({
+    title: '摇滚精选（修订版）',
+    description: '替换了部分专辑',
+    items: [{ rank: 1, albumId: second.id, note: '新榜首乐评' }],
+  }));
+  await user.click(editor.getByRole('button', { name: '解析并核验专辑' }));
+  await user.click(await editor.findByRole('button', { name: '覆盖更新当前榜单' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(fetch).toHaveBeenCalledWith('/api/admin/curation/publish', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({
+      collectionId: collection.id,
+      replaceItems: true,
+      title: '摇滚精选（修订版）',
+      description: '替换了部分专辑',
+      items: [{ albumId: second.id, note: '新榜首乐评', position: 1 }],
+    }),
+  }));
+});

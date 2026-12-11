@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button, Input, Textarea } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import {
-  buildFreeCurationPrompt, createCollection, lookupCurationCovers, parseCurationDraftJson,
+  buildFreeCurationPrompt, createCollection, listCollectionItems, lookupCurationCovers, parseCurationDraftJson,
   publishCurationDraft, resolveCurationDraft, type CoverLookupQuery, type CurationPublishItem, type NewCurationAlbum,
   type ResolvedDraftItem,
 } from './admin-curation.service';
@@ -120,12 +120,13 @@ function CurationPromptForm({ busy, run }: {
   </section>;
 }
 
-function CurationPreview({ preview, onChange, onLookupCover, onPublish, busy }: {
+function CurationPreview({ preview, onChange, onLookupCover, onPublish, busy, updating }: {
   preview: Preview;
   onChange: (preview: Preview) => void;
   onLookupCover: (index: number) => void;
   onPublish: () => void;
   busy: boolean;
+  updating?: boolean;
 }) {
   const { entries } = preview;
   function edit(index: number, patch: Partial<Pick<PreviewEntry, 'selected' | 'note' | 'coverUrl'>>) {
@@ -208,20 +209,30 @@ function CurationPreview({ preview, onChange, onLookupCover, onPublish, busy }: 
         })}
       </ol>
       <div className="curation-actions">
-        <Button type="submit" variant="primary" disabled={!selectedEntries.length || missingCoverCount > 0}>发布为正式榜单</Button>
+        <Button type="submit" variant="primary" disabled={!selectedEntries.length || missingCoverCount > 0}>
+          {updating ? '覆盖更新当前榜单' : '发布为正式榜单'}
+        </Button>
         <span className="muted">已选 {selectedEntries.length} 张专辑</span>
         {missingCoverCount > 0 && <span className="curation-danger">还有 {missingCoverCount} 张缺少封面，补齐后可发布</span>}
       </div>
+      {updating && <p className="muted">将按当前勾选项与顺序单事务替换此榜单全部条目，原榜单链接与置顶排序保留。</p>}
     </fieldset>
   </form>;
 }
 
-export function AiCurationModal({ onClose, onPublished }: { onClose: () => void; onPublished: (id: string) => void }) {
+export function AiCurationModal({ collection, onClose, onPublished }: {
+  collection?: { id: string; title: string; description: string };
+  onClose: () => void;
+  onPublished: (id: string) => void;
+}) {
+  const updating = Boolean(collection);
   const [manual, setManual] = useState(false);
   const [rawText, setRawText] = useState('');
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [exportedNotice, setExportedNotice] = useState('');
+  const clipboard = useCurationClipboard();
 
   async function run(operation: () => Promise<void>) {
     setError('');
@@ -326,21 +337,55 @@ export function AiCurationModal({ onClose, onPublished }: { onClose: () => void;
         throw new Error('勾选项中有重复专辑，请为同一张专辑只保留一条。');
       }
       const items = selected.map((item, index) => ({ ...item, position: index + 1 }));
-      const result = await publishCurationDraft({ title, description: draft.description, items });
+      const result = await publishCurationDraft({
+        ...(collection ? { collectionId: collection.id, replaceItems: true } : {}),
+        title,
+        description: draft.description,
+        items,
+      });
       onPublished(result.collectionId);
     });
   }
 
-  return <AdminCurationPanel title="新建榜单" busy={busy} onClose={onClose}>
-    <div className="curation-create-switch" role="group" aria-label="创建方式">
+  function exportCurrentJson(copyToClipboard: boolean) {
+    if (!collection) return;
+    setExportedNotice('');
+    clipboard.reset();
+    void run(async () => {
+      const items = await listCollectionItems(collection.id);
+      const json = JSON.stringify({
+        title: collection.title,
+        description: collection.description,
+        items: items.map((item, index) => ({
+          rank: item.position ?? index + 1,
+          albumId: item.albumId,
+          title: item.title,
+          artistName: item.artistName,
+          releaseYear: item.releaseYear,
+          styles: item.styles,
+          note: item.note,
+        })),
+      }, null, 2);
+      setRawText(json);
+      setPreview(undefined);
+      if (copyToClipboard) {
+        await clipboard.copy(json);
+      } else {
+        setExportedNotice(`已载入当前榜单 JSON（共 ${items.length} 张专辑），修改后点击「解析并核验专辑」。`);
+      }
+    });
+  }
+
+  return <AdminCurationPanel title={updating ? 'JSON 修改榜单' : '新建榜单'} busy={busy} onClose={onClose}>
+    {!updating && <div className="curation-create-switch" role="group" aria-label="创建方式">
       <Button variant={manual ? 'ghost' : 'primary'} aria-pressed={!manual} disabled={busy}
         onClick={() => switchView(false)}>AI 策展组榜</Button>
       <Button variant={manual ? 'primary' : 'ghost'} aria-pressed={manual} disabled={busy}
         onClick={() => switchView(true)}>手动创建空白榜单</Button>
-    </div>
+    </div>}
     {busy && <p role="status">正在处理…</p>}
     {error && <p className="error curation-notice" role="alert">{error}</p>}
-    <div hidden={!manual}>
+    {!updating && <div hidden={!manual}>
       <form onSubmit={createEmptyCollection}>
         <fieldset className="curation-fields" disabled={busy}>
           <label>榜单标题<Input name="title" required /></label>
@@ -348,14 +393,22 @@ export function AiCurationModal({ onClose, onPublished }: { onClose: () => void;
           <Button type="submit" variant="primary">创建榜单</Button>
         </fieldset>
       </form>
-    </div>
-    <div className="curation-ai-view" hidden={manual}>
-      <CurationPromptForm busy={busy} run={run} />
+    </div>}
+    <div className="curation-ai-view" hidden={!updating && manual}>
+      {updating && collection ? <section className="curation-section">
+        <p className="muted">当前榜单：{collection.title}</p>
+        <div className="curation-actions">
+          <Button disabled={busy} onClick={() => exportCurrentJson(false)}>载入当前榜单 JSON</Button>
+          <Button disabled={busy} onClick={() => exportCurrentJson(true)}>复制当前榜单 JSON</Button>
+        </div>
+        {exportedNotice && <p role="status" className="curation-success">{exportedNotice}</p>}
+        <CurationClipboardFeedback copied={clipboard.copied} fallback={clipboard.fallback} dismiss={clipboard.dismiss} />
+      </section> : <CurationPromptForm busy={busy} run={run} />}
       <section className="curation-section curation-import">
-        <h3>第 2 步 · 核验并发布榜单</h3>
+        <h3>{updating ? '粘贴新的榜单 JSON 并核验' : '第 2 步 · 核验并发布榜单'}</h3>
         <form className="curation-section" onSubmit={resolve}>
-          <label>粘贴 Chat 回复
-            <Textarea required rows={6} value={rawText} disabled={busy} onChange={event => {
+          <label>{updating ? '新榜单 JSON' : '粘贴 Chat 回复'}
+            <Textarea required rows={updating ? 10 : 6} value={rawText} disabled={busy} onChange={event => {
               setRawText(event.target.value);
               setPreview(undefined);
             }} />
@@ -364,7 +417,8 @@ export function AiCurationModal({ onClose, onPublished }: { onClose: () => void;
             <Button type="submit" variant="primary" disabled={busy}>解析并核验专辑</Button>
           </div>
         </form>
-        {preview && <CurationPreview preview={preview} onChange={setPreview} onLookupCover={lookupSingleCover} busy={busy} onPublish={() => publish(preview)} />}
+        {preview && <CurationPreview preview={preview} onChange={setPreview} onLookupCover={lookupSingleCover}
+          busy={busy} updating={updating} onPublish={() => publish(preview)} />}
       </section>
     </div>
   </AdminCurationPanel>;

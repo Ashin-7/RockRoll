@@ -21,11 +21,13 @@ import './AdminCuration.css';
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
 type CurationPanel = { mode: 'collection'; collection: EditableCollection }
+  | { mode: 'editJson'; collection: EditableCollection }
   | { mode: 'missingCovers'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' } | { mode: 'audit' };
 
-function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage, onAudit }: {
+function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage, onEditJson, onAudit }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
   onManage: (collection: EditableCollection) => void;
+  onEditJson: (collection: EditableCollection) => void;
   onAudit: (collection: EditableCollection) => void;
 }) {
   const [filter, setFilter] = useState({ style: '', page: 0 });
@@ -48,6 +50,7 @@ function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, 
       {header.description && <details><summary>榜单简介</summary><p className="review-text">{header.description}</p></details>}
       {isAdmin && editable && <div className="curation-admin-tools collection-heading__actions">
         <Button onClick={() => onManage(editable)}>管理此榜单</Button>
+        <Button onClick={() => onEditJson(editable)}>JSON 修改榜单</Button>
         <Button onClick={() => onAudit(editable)}>缺封面体检</Button>
       </div>}
     </header>}
@@ -114,6 +117,8 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
         onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
       {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
+      {panel?.mode === 'editJson' && panel.collection.id === id && <AiCurationModal collection={panel.collection}
+        onClose={closePanel} onPublished={showCollection} />}
       {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
         onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
       {panel?.mode === 'audit' && <AdminCatalogAuditModal onClose={closePanel}
@@ -151,6 +156,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       {id ? <CollectionPage key={id} id={id} option={data?.find(collection => collection.id === id)}
         signedIn={Boolean(session)} isAdmin={isAdmin} reviews={reviews} onViewChange={setReviews} revision={revision}
         onManage={collection => setPanel({ mode: 'collection', collection })}
+        onEditJson={collection => setPanel({ mode: 'editJson', collection })}
         onAudit={collection => setPanel({ mode: 'missingCovers', collection })} />
         : <section><h1>榜单</h1>{loading ? <p role="status">正在加载榜单…</p> : <p>{error || '暂无公开榜单。'}</p>}</section>}
     </div>
