@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiQuery } from '../../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiQuery } from '../../lib/api';
 
 export interface CurationAlbum {
   id: string;
@@ -91,6 +91,10 @@ export const createCollection = (fields: CollectionFields) =>
 
 export const updateCollection = (id: string, fields: CollectionFields) =>
   apiPatch<{ id: string }>(collectionPath(id), fields);
+
+export function saveCollectionOrder(orderedIds: string[]): Promise<{ orderedIds: string[] }> {
+  return apiPut(collectionsPath + '/order', { orderedIds });
+}
 
 export const deleteCollection = (id: string) => apiDelete(collectionPath(id));
 

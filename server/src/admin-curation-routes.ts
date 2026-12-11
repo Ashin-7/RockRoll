@@ -166,6 +166,14 @@ function readCollectionId(id: unknown): string {
   }
 }
 
+function readCollectionOrder(body: unknown): string[] {
+  const { orderedIds } = record(body, 'body');
+  if (!Array.isArray(orderedIds) || orderedIds.length > 2000) invalid('orderedIds');
+  const ids = orderedIds.map((id: unknown) => catalogUuid(id, 'orderedIds').toLowerCase());
+  if (new Set(ids).size !== ids.length) invalid('duplicate orderedIds');
+  return ids;
+}
+
 type Curation = ReturnType<typeof adminCurationQueries>;
 type CurationRequest = FastifyRequest<{ Params: { id?: string }; Querystring: unknown; Body: unknown }>;
 
@@ -176,7 +184,7 @@ export function registerAdminCurationRoutes(
 ): void {
   const curation = database && adminCurationQueries(database);
 
-  function register(method: 'GET' | 'POST', path: string, run: (
+  function register(method: 'GET' | 'POST' | 'PUT', path: string, run: (
     queries: Curation, request: CurationRequest, reply: FastifyReply, userId: string,
   ) => Promise<unknown>) {
     app.route<{ Params: { id?: string }; Querystring: unknown; Body: unknown }>({
@@ -215,6 +223,8 @@ export function registerAdminCurationRoutes(
 
   register('GET', '/collections/:id/items', (queries, request) =>
     queries.collectionItems(readCollectionId(request.params.id)));
+  register('PUT', '/collections/order', (queries, request) =>
+    queries.reorderCollections(readCollectionOrder(request.body)));
   register('GET', '/curation/candidates', (queries, request) => queries.candidates(readFilters(request.query)));
   register('POST', '/curation/resolve-draft', async (queries, request) => {
     const items = readDraft(request.body);

@@ -5,6 +5,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
 import { AdminCollectionEditor } from './AdminCollectionEditor';
+import { AdminCollectionOrderModal } from './AdminCollectionOrderModal';
 import { AiCurationModal } from './AiCurationModal';
 import { AlbumCards } from './AlbumCards';
 import { CollectionSync } from './CollectionSync';
@@ -17,7 +18,7 @@ import './AdminCuration.css';
 
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
-type CurationPanel = { mode: 'collection'; collection: EditableCollection } | { mode: 'create' };
+type CurationPanel = { mode: 'collection'; collection: EditableCollection } | { mode: 'create' } | { mode: 'order' };
 
 function CollectionPage({ id, option, signedIn, isAdmin, reviews, onViewChange, revision, onManage }: {
   id: string; option?: AlbumCollectionOption; signedIn: boolean; isAdmin: boolean; reviews: boolean; onViewChange: (value: boolean) => void; revision: number;
@@ -98,12 +99,15 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
       <div className="admin-catalog-bar">
         <div className="curation-admin-tools" aria-label="榜单管理">
           <Button variant="primary" onClick={() => setPanel({ mode: 'create' })}>+ 新建榜单</Button>
+          <Button aria-disabled={!data} onClick={() => { if (data) setPanel({ mode: 'order' }); }}>排序榜单</Button>
         </div>
         <CollectionSync onSynced={refresh} />
       </div>
       {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
         onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
       {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
+      {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
+        onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
     </>}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">
@@ -120,8 +124,14 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
           {directory?.length === 0 && <p>没有匹配的榜单。</p>}
           <nav aria-label="榜单">
             {directory?.map(collection => <a key={collection.id} href={'#archive/' + encodeURIComponent(collection.id)}
-              aria-current={collection.id === id ? 'page' : undefined} onClick={() => setDirectoryOpen(false)}>
-              <span>{collection.title}</span><span>{collection.albumCount}</span>
+              aria-current={collection.id === id ? 'page' : undefined} onClick={() => setDirectoryOpen(false)}
+              aria-description={collection.sortOrder === null ? undefined : `置顶第 ${collection.sortOrder} 位`}>
+              <span className="collection-directory__title">{collection.title}</span>
+              <span className="collection-directory__meta">
+                {collection.sortOrder !== null && <span className="collection-order__directory-rank"
+                  aria-hidden="true">#{collection.sortOrder}</span>}
+                <span>{collection.albumCount}</span>
+              </span>
             </a>)}
           </nav>
         </div>

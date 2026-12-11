@@ -15,14 +15,20 @@ describe('public album reads', () => {
       ...collection, description: '完整榜单介绍', albums: [], availableStyles: ['Jazz'], totalAlbumCount: 0,
     };
     const publicCollectionPage = { ...collectionPage, sourceUrl: '' };
-    const options = vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 5 }]);
+    const options = vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([
+      { ...collection, albumCount: 5, sortOrder: 1 },
+      { ...collection, id: '22222222-2222-4222-8222-222222222222', title: 'New records', albumCount: 2, sortOrder: null },
+    ]);
     const detail = vi.spyOn(database, 'findAlbumCollection').mockResolvedValueOnce(collectionPage).mockResolvedValueOnce(undefined);
     const app = buildServer({}, { database });
     try {
       const directory = await app.inject('/api/albums/collections?catalogRevision=updated');
       expect(directory.statusCode).toBe(200);
       expect(directory.headers['cache-control']).toBe(publicCacheControl);
-      expect(directory.json().data).toEqual([{ ...publicCollection, albumCount: 5 }]);
+      expect(directory.json().data).toEqual([
+        { ...publicCollection, albumCount: 5, sortOrder: 1 },
+        { ...publicCollection, id: '22222222-2222-4222-8222-222222222222', title: 'New records', albumCount: 2, sortOrder: null },
+      ]);
       expect((await app.inject('/api/albums/collections?q=%20Top%20')).statusCode).toBe(200);
       expect(options.mock.calls).toEqual([[], ['Top']]);
       const url = '/api/albums/collections/' + id;
@@ -151,25 +157,22 @@ describe('public catalog routes', () => {
     }
   });
 
-  it('pins the featured collection ahead of updated_at ordering in the directory SQL', async () => {
-    const query = vi.fn(async () => ({ rows: [] }));
+  it('selects sortOrder and ranks ordered collections before the updated_at fallback', async () => {
+    const query = vi.fn<(sql: string, values: unknown[]) => Promise<{ rows: unknown[] }>>(async () => ({ rows: [] }));
     const { publicAlbumQueries } = await import('../src/public-albums.js');
     await publicAlbumQueries({ query } as never).listAlbumCollectionOptions();
     expect(query).toHaveBeenCalledTimes(1);
-    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
-    expect(sql).toContain('case when c.source_url = $2 or c.title = $3 then 0 else 1 end');
-    expect(params).toEqual([
-      null,
-      'https://www.anontraveler.com/rank/version/5e9fb16311ee091e615c2a7f',
-      '郭佳 的 新人入门必了解的通俗音乐坐标专辑',
-    ]);
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toContain('c.sort_order as "sortOrder"');
+    expect(sql).toContain('order by c.sort_order asc nulls last, c.updated_at desc, c.id');
+    expect(params).toEqual([null]);
   });
 
   it('exposes collection sourceUrl only to authenticated admins and hides it from regular users', async () => {
     const database = createPostgresDatabase('postgresql://localhost/unused');
     const collection = { id, title: 'Top records', source: 'anontraveler', sourceUrl: 'https://example.invalid/rank', description: '' };
     const collectionPage = { ...collection, albums: [], availableStyles: [], totalAlbumCount: 0 };
-    vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 1 }]);
+    vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 1, sortOrder: null }]);
     vi.spyOn(database, 'findAlbumCollection').mockResolvedValue(collectionPage);
     vi.spyOn(database, 'findSessionByTokenHash').mockImplementation(async () => ({
       sessionId: id,

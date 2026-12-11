@@ -225,9 +225,195 @@
   background: var(--color-bg-panel-deep);
 }
 
+.curation-admin-tools .ui-button[aria-disabled="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.curation-panel.collection-order {
+  width: min(76rem, calc(100% - 2 * var(--space-4)));
+  height: min(46rem, calc(100dvh - 2 * var(--space-4)));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.collection-order .curation-panel__body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  padding-bottom: var(--space-4);
+}
+
+.collection-order__column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.collection-order__column-header {
+  padding: var(--space-3);
+  background: var(--color-bg-panel-deep);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.collection-order__column h3 {
+  font: 700 1rem/1.3 var(--font-body);
+}
+
+.collection-order__pool-controls {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.collection-order__pool-title,
+.collection-order__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.collection-order__pool-title > span,
+.collection-order__meta,
+.collection-order__footer > p {
+  font-size: .825rem;
+}
+
+.collection-order__list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.collection-order .collection-order__empty {
+  padding: var(--space-4) var(--space-3);
+}
+
+.collection-order__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: .875rem;
+}
+
+.collection-order__row:focus-within {
+  background: var(--color-accent-soft);
+}
+
+.collection-order__row[data-dragging] { opacity: .45; }
+.collection-order__row[data-drop-edge="before"] { box-shadow: inset 0 2px var(--color-accent); }
+.collection-order__row[data-drop-edge="after"] { box-shadow: inset 0 -2px var(--color-accent); }
+
+.collection-order__handle {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  min-height: 2rem;
+  color: var(--color-fg-muted);
+  font-size: 1.05rem;
+  user-select: none;
+}
+
+.collection-order__handle[draggable="true"] { cursor: grab; }
+.collection-order__handle[draggable="true"]:active { cursor: grabbing; }
+
+.collection-order__position {
+  position: relative;
+  flex: 0 0 3.4rem;
+  font: 600 .8rem var(--font-mono);
+}
+
+.collection-order__position > span {
+  position: absolute;
+  inset: 0 auto 0 .4rem;
+  display: grid;
+  align-items: center;
+  color: var(--color-fg-muted);
+  pointer-events: none;
+}
+
+.collection-order .collection-order__position > .ui-input {
+  min-height: 2rem;
+  padding: 0 .2rem 0 1.05rem;
+  font: inherit;
+}
+
+.collection-order__name {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.collection-order__meta,
+.collection-order__actions,
+.collection-order__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.collection-order__actions .ui-button {
+  min-height: 2rem;
+  min-width: 2rem;
+  padding: .25rem .4rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+.collection-order__actions .ui-button[aria-pressed="true"],
+.collection-order__badge {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.collection-order__badge {
+  padding: .125rem .4rem;
+  border-radius: var(--radius-pill);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+
+.collection-order__directory-rank {
+  color: var(--color-accent);
+  font: 600 .7rem var(--font-mono);
+}
+
+.collection-order__footer {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.collection-order__footer-actions { gap: var(--space-2); }
+.collection-order__error { flex-basis: 100%; }
+
+@media (max-width: 52rem) {
+  .collection-order .curation-panel__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(10rem, 2fr) minmax(16rem, 3fr);
+  }
+
+  .collection-order__list { overscroll-behavior: auto; }
+}
+
 @media (max-width: 32rem) {
   .curation-panel__header,
-  .curation-panel__body {
+  .curation-panel__body,
+  .collection-order__footer {
     padding-inline: var(--space-3);
+  }
+
+  .collection-order__footer-actions .ui-button {
+    min-height: 2rem;
+    padding: .25rem .45rem;
+    font-size: .8rem;
   }
 }

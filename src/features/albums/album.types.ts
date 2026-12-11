@@ -23,9 +23,10 @@ export interface AlbumCollectionOption {
   sourceUrl: string;
   description: string;
   albumCount: number;
+  sortOrder: number | null;
 }
 
-export interface AlbumCollectionSummary extends Omit<AlbumCollectionOption, 'albumCount'> {
+export interface AlbumCollectionSummary extends Omit<AlbumCollectionOption, 'albumCount' | 'sortOrder'> {
   albums: AlbumCollectionAlbumSummary[];
   totalAlbumCount: number;
   availableStyles: string[];

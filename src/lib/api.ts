@@ -46,7 +46,7 @@ export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { signal });
 }
 
-function jsonRequest<T>(path: string, method: 'POST' | 'PATCH', data: unknown): Promise<T> {
+function jsonRequest<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', data: unknown): Promise<T> {
   return request<T>(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -60,6 +60,10 @@ export function apiPost<T>(path: string, data: unknown): Promise<T> {
 
 export function apiPatch<T>(path: string, data: unknown): Promise<T> {
   return jsonRequest<T>(path, 'PATCH', data);
+}
+
+export function apiPut<T>(path: string, data: unknown): Promise<T> {
+  return jsonRequest<T>(path, 'PUT', data);
 }
 
 export function apiDelete(path: string): Promise<void> {

@@ -27,6 +27,15 @@ it('shares concurrent directory requests and caches successful directory and pag
   expect(requests).toHaveBeenCalledTimes(4);
 });
 
+it('normalizes missing directory sort orders and preserves explicit values', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => dataResponse([
+    { id: 'pinned', sortOrder: 1 }, { id: 'unpinned', sortOrder: null }, { id: 'legacy' },
+  ])));
+  await expect(listAlbumCollectionOptions()).resolves.toEqual([
+    { id: 'pinned', sortOrder: 1 }, { id: 'unpinned', sortOrder: null }, { id: 'legacy', sortOrder: null },
+  ]);
+});
+
 it('reloads the directory and pages with fresh URLs after sync', async () => {
   let count = 1;
   const requests = vi.fn(async (path: string) => path.startsWith('/api/albums/collections?') || path.endsWith('/collections')
@@ -35,11 +44,11 @@ it('reloads the directory and pages with fresh URLs after sync', async () => {
   vi.stubGlobal('fetch', requests);
   const loadPage = () => getAlbumCollectionById('collection', 0, 30, '');
 
-  await expect(listAlbumCollectionOptions()).resolves.toEqual([{ albumCount: 1 }]);
+  await expect(listAlbumCollectionOptions()).resolves.toEqual([{ albumCount: 1, sortOrder: null }]);
   await expect(loadPage()).resolves.toEqual({ totalAlbumCount: 1 });
   count = 2;
   clearAlbumCatalogCache({ refreshHttpCache: true });
-  await expect(listAlbumCollectionOptions()).resolves.toEqual([{ albumCount: 2 }]);
+  await expect(listAlbumCollectionOptions()).resolves.toEqual([{ albumCount: 2, sortOrder: null }]);
   await expect(loadPage()).resolves.toEqual({ totalAlbumCount: 2 });
   expect(requests).toHaveBeenCalledTimes(4);
   expect(requests.mock.calls[2][0]).toMatch(/^\/api\/albums\/collections\?catalogRevision=.+/);

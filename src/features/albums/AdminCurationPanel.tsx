@@ -3,8 +3,9 @@ import { Button, Textarea } from '../../components/ui';
 import { AlbumCover } from '../../components/ui/AlbumCover';
 import type { CurationAlbum } from './admin-curation.service';
 
-export function AdminCurationPanel({ title, drawer, busy, onClose, children }: {
-  title: string; drawer?: boolean; busy: boolean; onClose: () => void; children: ReactNode;
+export function AdminCurationPanel({ title, drawer, className, busy, onClose, children, footer }: {
+  title: string; drawer?: boolean; className?: string; busy: boolean; onClose: () => void;
+  children: ReactNode; footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -24,7 +25,7 @@ export function AdminCurationPanel({ title, drawer, busy, onClose, children }: {
     };
   }, []);
 
-  return <dialog ref={ref} className={drawer ? 'curation-panel curation-panel--drawer' : 'curation-panel'}
+  return <dialog ref={ref} className={['curation-panel', drawer && 'curation-panel--drawer', className].filter(Boolean).join(' ')}
     aria-modal="true" aria-labelledby={titleId} onCancel={event => {
       event.preventDefault();
       if (!busy) onClose();
@@ -34,6 +35,7 @@ export function AdminCurationPanel({ title, drawer, busy, onClose, children }: {
       <Button onClick={onClose} disabled={busy}>关闭</Button>
     </header>
     <div className="curation-panel__body">{children}</div>
+    {footer}
   </dialog>;
 }
 

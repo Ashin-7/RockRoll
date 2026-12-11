@@ -13,14 +13,17 @@ vi.mock('pg', () => ({ Pool: class {
 const adminId = '11111111-1111-4111-8111-111111111111';
 const ownerId = '22222222-2222-4222-8222-222222222222';
 const collectionId = '33333333-3333-4333-8333-333333333333';
+const otherCollectionId = 'aaaabbbb-cccc-4ddd-8eee-000000000002';
 const album = { id: 'aaaabbbb-cccc-4ddd-8eee-ffffffffffff', title: 'Record',
   artistName: 'Artist', releaseYear: 1973, coverUrl: '', styles: ['Funk'] };
 const otherAlbum = { ...album, id: '10000000-0000-4000-8000-000000000002', title: 'Another record' };
 const itemPath = '/collections/' + collectionId + '/items';
+const orderPath = '/collections/order';
 const payload = { title: '榜单', items: [{ albumId: album.id }] };
 const authHeaders = { authorization: 'Bearer fixture-curation-session' };
 const routes = [
   ['GET', itemPath],
+  ['PUT', orderPath, { orderedIds: [] }],
   ['GET', '/curation/candidates'],
   ['POST', '/curation/resolve-draft', { items: [{ albumId: album.id }] }],
   ['POST', '/curation/lookup-covers', { items: [{ title: 'Record', artistName: 'Artist' }] }],
@@ -37,7 +40,7 @@ function fixture(role: 'admin' | 'user' = 'admin') {
   app = buildServer({}, { database });
 }
 
-function inject(method: 'GET' | 'POST', path: string, body?: object, authenticated = true) {
+function inject(method: 'GET' | 'POST' | 'PUT', path: string, body?: object, authenticated = true) {
   return app.inject({ method, url: '/api/admin' + path, payload: body, headers: authenticated ? authHeaders : undefined });
 }
 
@@ -49,6 +52,97 @@ beforeEach(() => {
   client.query.mockReset().mockResolvedValue({ rows: [] });
 });
 afterEach(() => app?.close());
+
+describe('admin collection order', () => {
+  it.each([
+    ['missing body', undefined],
+    ['missing orderedIds', {}],
+    ['non-array orderedIds', { orderedIds: collectionId }],
+    ['too many ids', { orderedIds: Array.from({ length: 2001 }, (_, index) =>
+      '00000000-0000-4000-8000-' + String(index).padStart(12, '0')) }],
+    ['non-string id', { orderedIds: [1] }],
+    ['invalid UUID', { orderedIds: ['not-a-uuid'] }],
+    ['duplicate ids after normalization', { orderedIds: [otherCollectionId, otherCollectionId.toUpperCase()] }],
+  ])('rejects %s without writing', async (_label, body) => {
+    fixture();
+    const response = await inject('PUT', orderPath, body);
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('INVALID_REQUEST');
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 and rolls back before changing any order if an id does not match a public collection', async () => {
+    fixture();
+    client.query.mockImplementation(async sql => ({
+      rows: sql.includes('select id from public.archive_collections') ? [{ id: collectionId }] : [],
+    }));
+    const response = await inject('PUT', orderPath, { orderedIds: [collectionId, otherCollectionId] });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('NOT_FOUND');
+    expect(sqlCommands()).toEqual([
+      'begin',
+      expect.stringContaining('pg_advisory_xact_lock'),
+      expect.stringContaining("where visibility = 'public' and id = any($1::uuid[])"),
+      'rollback',
+    ]);
+    expect(client.query.mock.calls[2][1]).toEqual([[collectionId, otherCollectionId]]);
+  });
+
+  it('clears all public order values on an empty request', async () => {
+    fixture();
+    const response = await inject('PUT', orderPath, { orderedIds: [] });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: { orderedIds: [] } });
+    expect(client.query.mock.calls).toEqual([
+      ['begin'],
+      [expect.stringContaining('pg_advisory_xact_lock'), ['rockroll', 'collection order']],
+      [expect.stringContaining("where visibility = 'public' and sort_order is not null and not (id = any($1::uuid[]))"), [[]]],
+      ['commit'],
+    ]);
+    expect(sqlCommands()[2]).toContain('set sort_order = null');
+    expect(sqlCommands()[2]).not.toContain('updated_at');
+  });
+
+  it('normalizes ids, clears omitted ranks and assigns new ranks in one transaction', async () => {
+    fixture();
+    client.query.mockImplementation(async sql => ({
+      rows: sql.includes('select id from public.archive_collections') ? [{ id: collectionId }, { id: otherCollectionId }] : [],
+    }));
+    const orderedIds = [otherCollectionId, collectionId];
+    const response = await inject('PUT', orderPath, { orderedIds: [otherCollectionId.toUpperCase(), collectionId] });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.json()).toEqual({ data: { orderedIds } });
+    expect(client.query.mock.calls).toEqual([
+      ['begin'],
+      [expect.stringContaining('pg_advisory_xact_lock'), ['rockroll', 'collection order']],
+      [expect.stringContaining('for no key update'), [orderedIds]],
+      [expect.stringContaining('set sort_order = null'), [orderedIds]],
+      [expect.stringContaining('from unnest($1::uuid[]) with ordinality as u(id, ord)'), [orderedIds]],
+      ['commit'],
+    ]);
+    const [, , , clear, assign] = sqlCommands();
+    expect(clear).toContain("visibility = 'public' and sort_order is not null and not (id = any($1::uuid[]))");
+    expect(assign).toContain("where c.id = u.id and c.visibility = 'public'");
+    expect(assign).toContain('set sort_order = u.ord::int');
+    expect(clear + assign).not.toContain('updated_at');
+  });
+
+  it('rolls back the clear if assigning new ranks fails', async () => {
+    fixture();
+    client.query.mockImplementation(async sql => {
+      if (sql.includes('set sort_order = u.ord::int')) throw new Error('fixture write failure');
+      return { rows: sql.includes('select id from public.archive_collections') ? [{ id: collectionId }] : [] };
+    });
+    const response = await inject('PUT', orderPath, { orderedIds: [collectionId] });
+    expect(response.statusCode).toBe(500);
+    expect(sqlCommands().slice(-3)).toEqual([
+      expect.stringContaining('set sort_order = null'),
+      expect.stringContaining('set sort_order = u.ord::int'),
+      'rollback',
+    ]);
+  });
+});
 
 describe('admin curation', () => {
   it.each(routes)('%s %s rejects anonymous and regular users', async (method, path, body?) => {

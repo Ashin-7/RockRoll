@@ -7,7 +7,8 @@
 .collection-directory h2 span { color: var(--color-fg-muted); }
 .collection-directory nav { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .collection-directory nav a { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; color: var(--color-fg-muted); text-decoration: none; border-left: 2px solid transparent; font-size: .85rem; padding: .45rem .5rem; }
-.collection-directory nav a span:first-child { overflow-wrap: anywhere; }
+.collection-directory__title { min-width: 0; overflow-wrap: anywhere; }
+.collection-directory__meta { display: flex; flex: none; align-items: baseline; gap: .35rem; white-space: nowrap; }
 .collection-directory nav a:hover, .collection-directory nav a[aria-current] { background: var(--color-accent-soft); color: var(--color-accent); }
 .collection-directory nav a[aria-current] { border-color: var(--color-accent); font-weight: 650; }
 .collection-heading { padding-bottom: .8rem; border-bottom: 1px solid var(--color-border); }

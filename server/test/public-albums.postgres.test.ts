@@ -3,7 +3,9 @@ import { Client } from 'pg';
 import { expect, it } from 'vitest';
 import { adminCatalogQueries, CatalogRecordNotFound } from '../src/admin-catalog.js';
 import { readCatalogBody } from '../src/admin-catalog-input.js';
+import { adminCurationQueries } from '../src/admin-curation.js';
 import { CATALOG_NORMALIZATION_BACKFILL_SQL } from '../src/migrations/catalog-normalization-and-runtime-access.js';
+import { COLLECTION_SORT_ORDER_MIGRATION } from '../src/migrations/collection-sort-order.js';
 import { DATABASE_MIGRATIONS } from '../src/migrations/index.js';
 import { publicAlbumQueries } from '../src/public-albums.js';
 import { publicCatalogQueries } from '../src/public-catalog.js';
@@ -152,6 +154,7 @@ it.skipIf(!url)('searches the public catalog in Chinese and English and aggregat
 
     expect(await albums.listAlbumCollectionOptions('ALP')).toEqual([{
       id: id(10), title: 'Alpha', description: '', source: 'manual', sourceUrl: 'https://example.invalid/alpha', albumCount: 2,
+      sortOrder: null,
     }]);
     expect(await albums.findAlbumCollection(id(10), 0, 25, '')).toMatchObject({ description: '日本摇滚档案' });
     expect(await albums.listAlbumCollectionOptions('摇滚')).toEqual([]);
@@ -167,6 +170,49 @@ it.skipIf(!url)('searches the public catalog in Chinese and English and aggregat
     expect(await catalog.listPublicArtists('日本', 1, 1)).toEqual([]);
     expect(await catalog.findPublicArtistById(id(2))).toMatchObject({ albums: [{ id: id(21) }, { id: id(20) }] });
     expect(await catalog.findPublicArtistById(id(3))).toBeUndefined();
+  });
+});
+
+it.skipIf(!url)('backfills and reorders public collections without refreshing their timestamps in PostgreSQL', async () => {
+  await withCatalogDatabase(async (client) => {
+    const featuredTitle = '郭佳 的 新人入门必了解的通俗音乐坐标专辑';
+    const featuredUrl = 'https://www.anontraveler.com/rank/version/5e9fb16311ee091e615c2a7f';
+    await client.query(`insert into public.archive_collections
+      (id, user_id, title, source_url, visibility, updated_at, sort_order) values
+      ($2, $1, 'Imported', $6, 'public', '2026-01-01T00:00:00Z', null),
+      ($3, $1, $7, '', 'public', '2026-02-01T00:00:00Z', null),
+      ($4, $1, 'Latest', '', 'public', '2026-03-01T00:00:00Z', null),
+      ($5, $1, $7, '', 'private', '2026-04-01T00:00:00Z', 9)`,
+    [id(1), id(10), id(11), id(12), id(13), featuredUrl, featuredTitle]);
+
+    const orderState = async () => (await client.query(
+      'select id, sort_order, updated_at from public.archive_collections order by id',
+    )).rows;
+    const initial = await orderState();
+    await client.query(COLLECTION_SORT_ORDER_MIGRATION.sql);
+    await client.query(COLLECTION_SORT_ORDER_MIGRATION.sql);
+    expect(await orderState()).toEqual(initial.map(row => row.id === id(11) ? { ...row, sort_order: 1 } : row));
+
+    await client.query('set local role rockroll_runtime');
+    const catalog = publicAlbumQueries(client);
+    const directoryOrder = async () => (await catalog.listAlbumCollectionOptions()).map(row => [row.id, row.sortOrder]);
+    const curation = adminCurationQueries({ withTransaction: fn => fn(client) });
+    expect(await directoryOrder()).toEqual([[id(11), 1], [id(12), null], [id(10), null]]);
+    await expect(curation.reorderCollections([id(10), id(13)])).rejects.toThrow(CatalogRecordNotFound);
+    expect(await directoryOrder()).toEqual([[id(11), 1], [id(12), null], [id(10), null]]);
+    await curation.reorderCollections([id(10), id(12)]);
+    expect(await directoryOrder()).toEqual([[id(10), 1], [id(12), 2], [id(11), null]]);
+
+    await client.query('reset role');
+    await client.query(COLLECTION_SORT_ORDER_MIGRATION.sql);
+    expect(await directoryOrder()).toEqual([[id(10), 1], [id(12), 2], [id(11), null]]);
+    await client.query('set local role rockroll_runtime');
+    await curation.reorderCollections([]);
+    expect(await orderState()).toEqual(initial);
+    expect(await directoryOrder()).toEqual([[id(12), null], [id(11), null], [id(10), null]]);
+
+    await client.query("update public.archive_collections set title = 'Edited' where id = $1", [id(10)]);
+    expect((await orderState())[0].updated_at).not.toEqual(initial[0].updated_at);
   });
 });
 

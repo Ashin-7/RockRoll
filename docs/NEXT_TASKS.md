@@ -1,6 +1,6 @@
 # RockRoll 下一步任务
 
-更新时间：2026-12-10
+更新时间：2026-12-11
 历史任务归档：`docs/archive/2026-12-pre-reset/NEXT_TASKS.md`
 
 > 本文是当前唯一有效执行路线图。一次聚焦完成一个 Step 或子切片，完成后直接更新本表。
@@ -48,11 +48,18 @@ Step 0 基线与文档收口（已完成）
 - [x] 双模式提示词、库外专辑发布、旧请求兼容及定向回归测试已完成。
 - [ ] Reviewer 合并验收 Batch 5 与 Batch 6。运行完整测试和 Vite 构建，在测试 PostgreSQL 检查同名艺人复用、新建计数和事务回滚，用桌面及窄屏浏览器走一遍两种策展模式。
 
+### Batch 7｜站长榜单排序
+
+- [x] **7.1 后端**：完成排序迁移、公开目录字段与站长接口。后端构建和定向回归已通过，专用 PostgreSQL 集成用例待验证。
+- [x] **7.2 前端**：站长双栏排序工作台接入公开目录与批量排序 API，保存后刷新目录。类型、进程内打包和 54 项相关用例已通过。
+- [ ] **Batch 7 联合验收**：在桌面浅色、桌面深色与窄屏测试拖拽、505 榜单检索与保存后的首页默认项。在专用 PostgreSQL 测试库补验 7.1 集成用例。
+
 ## 下一轮最小读取清单
 
 - `AGENTS.md`
 - `docs/PROJECT_STATUS.md`
 - `docs/NEXT_TASKS.md`
 - `docs/SESSION_HANDOFF.md`
+- Batch 7 联合验收仅读取 `src/features/albums/` 中的排序工作台、目录与相关测试。验证数据库时补读 `server/test/public-albums.postgres.test.ts`，接口约定见会话交接。
 - Batch 6 复核仅读取 `.tmp/HANDOFF_TO_CODEX.md`、`server/src/admin-curation*.ts`、`server/test/admin-curation.test.ts` 和 `src/features/albums/` 下策展相关文件。
 - 如涉及样式微调，仅读取对应页面组件与 `.css`

@@ -11,6 +11,8 @@ interface CatalogCacheEntry<T> {
   expiresAt?: number;
 }
 
+type CollectionOptionResponse = Omit<AlbumCollectionOption, 'sortOrder'> & { sortOrder?: number | null };
+
 const catalogCache = new Map<string, CatalogCacheEntry<unknown>>();
 let catalogRevision: string | undefined;
 
@@ -48,7 +50,10 @@ export function getAlbumById(id: string): Promise<AlbumDetail | null> {
 
 export function listAlbumCollectionOptions(): Promise<AlbumCollectionOption[]> {
   const path = apiQuery(endpoint + '/collections', { catalogRevision });
-  return readCatalog(path, apiGet<AlbumCollectionOption[]>);
+  return readCatalog(path, async url => {
+    const collections = await apiGet<CollectionOptionResponse[]>(url);
+    return collections.map(collection => ({ ...collection, sortOrder: collection.sortOrder ?? null }));
+  });
 }
 
 export function getAlbumCollectionById(id: string, pageIndex: number, pageSize: number, style: string): Promise<AlbumCollectionSummary | null> {

@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { buildCurationPrompt, buildFreeCurationPrompt, buildReviewPrompt, parseCurationDraftJson } from './admin-curation.service';
+import { describe, expect, it, vi } from 'vitest';
+import { dataResponse, errorResponse } from '../../test/apiResponses';
+import { buildCurationPrompt, buildFreeCurationPrompt, buildReviewPrompt, parseCurationDraftJson, saveCollectionOrder } from './admin-curation.service';
+
+describe('saveCollectionOrder', () => {
+  it.each([{ orderedIds: ['second', 'first'] }, { orderedIds: [] }])('sends the complete queue via PUT ($orderedIds)', async result => {
+    const request = vi.fn().mockResolvedValue(dataResponse(result));
+    vi.stubGlobal('fetch', request);
+    await expect(saveCollectionOrder(result.orderedIds)).resolves.toEqual(result);
+    expect(request).toHaveBeenCalledWith('/api/admin/collections/order', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify(result),
+      credentials: 'same-origin',
+      headers: expect.any(Headers),
+    }));
+    expect(request.mock.calls[0][1].headers.get('Content-Type')).toBe('application/json');
+  });
+
+  it('propagates the API permission error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(errorResponse(403, 'FORBIDDEN')));
+    await expect(saveCollectionOrder([])).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+  });
+});
 
 const draft = {
   title: '放克练习指南', description: '适合练习切分节奏的唱片。',

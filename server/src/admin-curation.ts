@@ -133,6 +133,33 @@ async function resolvePublishAlbums(client: SyncSqlClient, userId: string, items
 
 export function adminCurationQueries(runner: SyncTransactionRunner) {
   return {
+    reorderCollections(orderedIds: string[]) {
+      return runner.withTransaction(async client => {
+        await client.query('select pg_advisory_xact_lock(hashtext($1), hashtext($2))', ['rockroll', 'collection order']);
+        if (orderedIds.length > 0) {
+          const { rows } = await client.query<{ id: string }>(`
+            select id from public.archive_collections
+            where visibility = 'public' and id = any($1::uuid[])
+            order by id for no key update
+          `, [orderedIds]);
+          if (rows.length !== orderedIds.length) throw new CatalogRecordNotFound();
+        }
+
+        await client.query(`
+          update public.archive_collections set sort_order = null
+          where visibility = 'public' and sort_order is not null and not (id = any($1::uuid[]))
+        `, [orderedIds]);
+
+        if (orderedIds.length > 0) {
+          await client.query(`
+            update public.archive_collections c set sort_order = u.ord::int
+            from unnest($1::uuid[]) with ordinality as u(id, ord)
+            where c.id = u.id and c.visibility = 'public' and c.sort_order is distinct from u.ord::int
+          `, [orderedIds]);
+        }
+        return { orderedIds };
+      });
+    },
     collectionItems(collectionId: string) {
       return runner.withTransaction(async client => {
         const { rows } = await client.query<{ items: CollectionItem[] }>(`
