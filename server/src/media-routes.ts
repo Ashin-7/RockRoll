@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorPayload } from './api-errors.js';
 import type { requireAuthenticated as RequireAuthenticated } from './app.js';
@@ -82,8 +83,7 @@ export function registerMediaRoutes(
     files.addHook('preHandler', requireAuthenticated);
     files.addContentTypeParser(
       /^(?:application\/(?:pdf|octet-stream)|audio\/|video\/|image\/)/i,
-      { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES },
-      (_request, body, done) => done(null, body),
+      (_request, payload, done) => done(null, payload),
     );
     files.setErrorHandler(async (error, request, reply) => {
       await requireAuthenticated(request, reply);
@@ -116,9 +116,14 @@ export function registerMediaRoutes(
         if (!filesDir) storageUnavailable();
         const contentType = request.headers['content-type'] ?? '';
         if (!acceptedContentType.test(contentType)) invalidRequest('Unsupported file content type');
-        if (!Buffer.isBuffer(request.body) || request.body.length === 0) invalidRequest('File body is required');
+        const declaredLength = Number(request.headers['content-length']);
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_FILE_BYTES) {
+          throw new PrivateApiError(413, 'PAYLOAD_TOO_LARGE', 'File exceeds 50 MiB limit');
+        }
+        const body = request.body;
+        if (!(Buffer.isBuffer(body) || body instanceof Readable)) invalidRequest('File body is required');
         const input = readMediaUploadQuery(request.query, contentType);
-        const data = await media.create(authenticatedUserId(request), input, request.body, filesDir!);
+        const data = await media.create(authenticatedUserId(request), input, body, filesDir!, MAX_FILE_BYTES);
         return reply.code(201).send({ data });
       },
     ));

@@ -1,6 +1,13 @@
 import type { Pool } from 'pg';
 import { catalogSearchPattern } from './catalog-search-pattern.js';
 import { albumArtistFields, albumMediaFields, albumSummaryFields, collectionAlbumCount } from './public-albums.js';
+import type {
+  PublicSearchSnapshot,
+  SearchAlbumRow,
+  SearchArtistRow,
+  SearchCollectionRow,
+  SearchReviewRow,
+} from './public-search-index.js';
 
 interface ArtistSummary {
   id: string;
@@ -110,6 +117,57 @@ export function publicCatalogQueries(pool: Pick<Pool, 'query'>) {
         from public.artists ar
         where ar.id = $1 and ar.visibility = 'public'
       `, [id])).rows.at(0);
+    },
+    async loadPublicSearchSnapshot(): Promise<PublicSearchSnapshot> {
+      const [collections, artists, albums, reviews] = await Promise.all([
+        pool.query<SearchCollectionRow>(`
+          select c.id, c.title, coalesce(c.description, '') as description, c.source,
+            coalesce(counts.album_count, 0) as "albumCount"
+          from public.album_catalog_collections c
+          left join (
+            select i.collection_id, count(*)::int as album_count
+            from public.archive_items i
+            inner join public.albums a on a.id = i.entity_id and a.visibility = 'public'
+            where i.entity_type = 'album' and i.visibility = 'public'
+            group by i.collection_id
+          ) counts on counts.collection_id = c.id
+          order by c.title, c.id
+        `),
+        pool.query<SearchArtistRow>(`
+          select ${artistFields}, coalesce(ar.sort_name, '') as "sortName",
+            coalesce(ar.notes, '') as notes, coalesce(counts.album_count, 0) as "albumCount"
+          from public.artists ar
+          left join (
+            select a.artist_id, count(*)::int as album_count
+            from public.albums a
+            where a.visibility = 'public' and a.artist_id is not null
+            group by a.artist_id
+          ) counts on counts.artist_id = ar.id
+          where ar.visibility = 'public'
+          order by ar.name, ar.id
+        `),
+        pool.query<SearchAlbumRow>(`
+          select ${albumSummaryFields}, ${albumMediaFields}, ${albumArtistFields},
+            coalesce(a.notes, '') as notes
+          from public.albums a
+          left join public.artists ar on ar.id = a.artist_id and ar.visibility = 'public'
+          where a.visibility = 'public'
+          order by a.title, a.id
+        `),
+        pool.query<SearchReviewRow>(`
+          select i.entity_id as "albumId", i.note
+          from public.archive_items i
+          inner join public.archive_collections c on c.id = i.collection_id and c.visibility = 'public'
+          where i.visibility = 'public' and i.entity_type = 'album' and i.note <> ''
+          order by i.entity_id, c.title, i.position nulls last, i.id
+        `),
+      ]);
+      return {
+        collections: collections.rows,
+        artists: artists.rows,
+        albums: albums.rows,
+        reviews: reviews.rows,
+      };
     },
   };
 }

@@ -7,17 +7,24 @@ import { buildServer } from './app.js';
 import { loadServerConfig } from './config.js';
 import { createPostgresDatabase } from './database.js';
 import { createPublicCatalogCache } from './public-catalog-cache.js';
+import { createPublicSearchIndex } from './public-search-index.js';
 
 const config = loadServerConfig();
 const database = config.databaseUrl
   ? createPostgresDatabase(config.databaseUrl)
   : undefined;
 const catalogCache = createPublicCatalogCache();
+const searchIndex = database
+  ? createPublicSearchIndex(() => database.loadPublicSearchSnapshot())
+  : undefined;
 const anontravelerSyncManager = database
   ? createAnontravelerSyncManager({
     client: createAnontravelerClient(),
     runner: database,
-    onSynced: () => catalogCache.invalidate(),
+    onSynced: () => {
+      catalogCache.invalidate();
+      searchIndex?.invalidate();
+    },
   })
   : undefined;
 
@@ -33,6 +40,7 @@ const app = buildServer(
     anontravelerSyncDelayMs: config.anontravelerSyncDelayMs,
     anontravelerSyncScope: config.anontravelerSyncScope,
     catalogCache,
+    searchIndex,
   },
 );
 

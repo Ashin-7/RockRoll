@@ -4,6 +4,7 @@ import { resolveRequestSession } from './auth.js';
 import { createCoverCache, type OpenedCover } from './cover-cache.js';
 import type { DatabaseConnection } from './database.js';
 import { createPublicCatalogCache, type PublicCatalogCache } from './public-catalog-cache.js';
+import type { PublicSearchIndex } from './public-search-index.js';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const albumCoverIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -55,6 +56,7 @@ export function registerPublicCatalogRoutes(
   database?: DatabaseConnection,
   coverOptions?: Parameters<typeof createCoverCache>[0],
   catalogCache: PublicCatalogCache = createPublicCatalogCache(),
+  searchIndex?: PublicSearchIndex,
 ): void {
   const coverCache = createCoverCache(coverOptions);
   app.get<{ Params: { id: string } }>(albumCoverRoute, async (request, reply) => {
@@ -99,7 +101,10 @@ export function registerPublicCatalogRoutes(
     if (!database) {
       return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
     }
-    return { data: await database.searchPublicCatalog(query, limit) };
+    const data = searchIndex
+      ? await searchIndex.search(query, limit)
+      : await database.searchPublicCatalog(query, limit);
+    return { data };
   });
 
   app.get<{ Querystring: { q?: unknown; limit?: unknown; offset?: unknown } }>('/api/artists', publicCache, async (request, reply) => {

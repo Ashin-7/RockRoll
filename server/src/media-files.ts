@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
+import type { Readable } from 'node:stream';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { SyncSqlClient, SyncTransactionRunner } from './anontraveler-sync.js';
 import type {
   MediaChanges,
@@ -9,7 +13,7 @@ import type {
   MediaType,
   MediaUploadInput,
 } from './media-input.js';
-import { recordNotFound } from './private-api-errors.js';
+import { invalidRequest, PrivateApiError, recordNotFound } from './private-api-errors.js';
 
 export interface MediaLinkRecord {
   id: string;
@@ -197,23 +201,45 @@ export function mediaFileQueries(runner: SyncTransactionRunner) {
     async create(
       ownerId: string,
       input: MediaUploadInput,
-      body: Buffer,
+      body: Buffer | Readable,
       filesDir: string,
+      maxBytes = 50 * 1024 * 1024,
     ): Promise<MediaFileRecord> {
       const fileId = randomUUID();
       const storagePath = `${ownerId}/${fileId}${input.extension}`;
       const target = resolveMediaPath(filesDir, storagePath);
       const ownerDir = resolve(filesDir, ownerId);
       await mkdir(ownerDir, { recursive: true });
-      await writeFile(target, body, { flag: 'wx' });
+      let sizeBytes = 0;
       try {
+        if (Buffer.isBuffer(body)) {
+          if (body.length === 0) invalidRequest('File body is required');
+          if (body.length > maxBytes) {
+            throw new PrivateApiError(413, 'PAYLOAD_TOO_LARGE', 'File exceeds 50 MiB limit');
+          }
+          sizeBytes = body.length;
+          await writeFile(target, body, { flag: 'wx' });
+        } else {
+          const meter = new Transform({
+            transform(chunk: Buffer, _encoding, callback) {
+              sizeBytes += chunk.length;
+              if (sizeBytes > maxBytes) {
+                callback(new PrivateApiError(413, 'PAYLOAD_TOO_LARGE', 'File exceeds 50 MiB limit'));
+                return;
+              }
+              callback(null, chunk);
+            },
+          });
+          await pipeline(body, meter, createWriteStream(target, { flags: 'wx' }));
+          if (sizeBytes === 0) invalidRequest('File body is required');
+        }
         return await runner.withTransaction(async (client) => {
           await client.query(
             `insert into public.media_assets (
                id, user_id, storage_bucket, storage_path, file_name, media_type,
                mime_type, size_bytes, notes
              ) values ($2, $1, 'local', $3, $4, $5, $6, $7, $8)`,
-            [ownerId, fileId, storagePath, input.fileName, input.mediaType, input.mimeType, body.length, input.notes],
+            [ownerId, fileId, storagePath, input.fileName, input.mediaType, input.mimeType, sizeBytes, input.notes],
           );
           if (input.link) await insertLink(client, ownerId, fileId, input.link);
           return publicFile(await findFile(client, ownerId, fileId));

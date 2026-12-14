@@ -39,6 +39,7 @@ import { verifyPassword } from './password.js';
 import { registerPracticeRoutes } from './practice-routes.js';
 import { createPublicCatalogCache, type PublicCatalogCache } from './public-catalog-cache.js';
 import { albumCoverRoute, registerPublicCatalogRoutes } from './public-catalog-routes.js';
+import type { PublicSearchIndex } from './public-search-index.js';
 import { isReservedApiPath, tryServeStaticWeb } from './static-web.js';
 
 export interface ServerDependencies {
@@ -54,6 +55,7 @@ export interface ServerDependencies {
   anontravelerSyncDelayMs?: number;
   anontravelerSyncScope?: AnontravelerSyncScope;
   catalogCache?: PublicCatalogCache;
+  searchIndex?: PublicSearchIndex;
   now?: () => Date;
 }
 
@@ -136,7 +138,11 @@ export function buildServer(
   const defaultSyncDelayMs = dependencies.anontravelerSyncDelayMs ?? 300;
   const defaultSyncScope = dependencies.anontravelerSyncScope ?? 'ranks';
   const catalogCache = dependencies.catalogCache ?? createPublicCatalogCache();
-  const invalidateCatalogCache = () => catalogCache.invalidate();
+  const searchIndex = dependencies.searchIndex;
+  const invalidateCatalogCache = () => {
+    catalogCache.invalidate();
+    searchIndex?.invalidate();
+  };
   const anontravelerSyncManager = dependencies.anontravelerSyncManager
     ?? (dependencies.database
       ? createAnontravelerSyncManager({
@@ -184,7 +190,7 @@ export function buildServer(
   registerPublicCatalogRoutes(app, dependencies.database, {
     filesDir: dependencies.filesDir,
     fetchImpl: dependencies.coverFetch,
-  }, catalogCache);
+  }, catalogCache, searchIndex);
 
   app.addHook('onRequest', async (request, reply) => {
     const routeUrl = request.routeOptions.url;
