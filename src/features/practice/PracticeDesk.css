@@ -1,0 +1,243 @@
+.practice-desk {
+  display: grid;
+  gap: 1rem;
+}
+
+.practice-desk__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.practice-desk__picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.practice-desk__picker select {
+  min-width: 11rem;
+  max-width: 18rem;
+}
+
+.practice-desk__upload-label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.practice-desk__upload-label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.metronome-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.metronome-panel__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.metronome-panel__bpm {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.metronome-panel__bpm strong {
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg);
+}
+
+.metronome-panel__bpm span {
+  font-size: 0.85rem;
+  color: var(--color-fg-muted);
+  letter-spacing: 0.06em;
+}
+
+.metronome-beats {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.metronome-beat {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+  background: var(--color-bg-panel-deep);
+  border: 1px solid var(--color-border);
+  transition: transform 60ms ease, background-color 60ms ease;
+}
+
+.metronome-beat.is-accent {
+  width: 1rem;
+  height: 1rem;
+}
+
+.metronome-beat.is-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  transform: scale(1.2);
+}
+
+.metronome-panel__actions,
+.metronome-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.metronome-panel__controls {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.metronome-nudge {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.metronome-slider {
+  flex: 1 1 12rem;
+  accent-color: var(--color-accent);
+}
+
+.metronome-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.metronome-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--color-fg-muted);
+}
+
+.metronome-volume input {
+  width: 6rem;
+  accent-color: var(--color-accent);
+}
+
+.metronome-panel__session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.metronome-panel__session .ui-input {
+  flex: 1 1 14rem;
+}
+
+.metronome-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  color: var(--color-fg-muted);
+  min-width: 6.2rem;
+}
+
+.practice-sheet {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.practice-sheet__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.practice-sheet__head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.practice-sheet__tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.practice-sheet__frame {
+  width: 100%;
+  height: min(76vh, 920px);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel-deep);
+}
+
+.practice-sheet__image-wrap {
+  overflow: auto;
+  max-height: min(76vh, 920px);
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel-deep);
+  text-align: center;
+}
+
+.practice-sheet__image {
+  display: inline-block;
+  height: auto;
+  border-radius: 4px;
+}
+
+.practice-sheet__empty {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  color: var(--color-fg-muted);
+}
+
+.practice-audio-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.practice-audio-bar audio {
+  flex: 1 1 16rem;
+  height: 2.25rem;
+}
