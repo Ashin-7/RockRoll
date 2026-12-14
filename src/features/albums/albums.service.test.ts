@@ -1,7 +1,13 @@
 
 import { expect, it, vi } from 'vitest';
 import { dataResponse, errorResponse } from '../../test/apiResponses';
-import { clearAlbumCatalogCache, getAlbumById, getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
+import {
+  clearAlbumCatalogCache,
+  getAlbumById,
+  getAlbumCollectionById,
+  listAlbumCollectionOptions,
+  loadAlbumCatalogBootstrap,
+} from './albums.service';
 
 it('reads directory and sends the server-side page and style parameters', async () => {
   const requests = vi.fn().mockResolvedValueOnce(dataResponse([])).mockResolvedValueOnce(dataResponse({ totalAlbumCount: 0 }));
@@ -80,4 +86,22 @@ it('treats a missing album as empty and other failures as errors', async () => {
     .mockResolvedValueOnce(errorResponse(503, 'DATABASE_UNAVAILABLE')));
   await expect(getAlbumById('missing')).resolves.toBeNull();
   await expect(getAlbumById('unavailable')).rejects.toMatchObject({ status: 503, code: 'DATABASE_UNAVAILABLE' });
+});
+
+it('bootstraps directory and default collection in one request and seeds subsequent reads', async () => {
+  const defaultCollection = { id: 'one', title: '年度精选', albums: [], availableStyles: [], totalAlbumCount: 1 };
+  const requests = vi.fn(async () => dataResponse({
+    collections: [{ id: 'one', title: '年度精选', source: 'anontraveler', sourceUrl: '', description: '', albumCount: 1 }],
+    defaultCollection,
+  }));
+  vi.stubGlobal('fetch', requests);
+
+  const collections = await loadAlbumCatalogBootstrap(30);
+  expect(collections).toEqual([
+    { id: 'one', title: '年度精选', source: 'anontraveler', sourceUrl: '', description: '', albumCount: 1, sortOrder: null },
+  ]);
+  expect(await listAlbumCollectionOptions()).toEqual(collections);
+  expect(await getAlbumCollectionById('one', 0, 30, '')).toEqual(defaultCollection);
+  expect(requests).toHaveBeenCalledTimes(1);
+  expect(requests).toHaveBeenCalledWith('/api/albums/bootstrap?pageSize=30', expect.any(Object));
 });

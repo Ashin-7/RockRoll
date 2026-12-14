@@ -198,6 +198,7 @@ export function registerAdminCurationRoutes(
   requireAdmin: typeof RequireAdmin,
   database?: DatabaseConnection,
   filesDir?: string,
+  onCatalogMutated?: () => void,
 ): void {
   const curation = database && { ...adminCurationQueries(database), ...adminAuditQueries(database) };
   const coverCache = createCoverCache({ filesDir });
@@ -241,8 +242,11 @@ export function registerAdminCurationRoutes(
 
   register('GET', '/collections/:id/items', (queries, request) =>
     queries.collectionItems(readCollectionId(request.params.id)));
-  register('PUT', '/collections/order', (queries, request) =>
-    queries.reorderCollections(readCollectionOrder(request.body)));
+  register('PUT', '/collections/order', async (queries, request) => {
+    const result = await queries.reorderCollections(readCollectionOrder(request.body));
+    onCatalogMutated?.();
+    return result;
+  });
   register('GET', '/curation/candidates', (queries, request) => queries.candidates(readFilters(request.query)));
   register('GET', '/curation/audit-albums', (queries, request) => queries.auditAlbums(readAuditQuery(request.query)));
   register('POST', '/curation/resolve-draft', async (queries, request) => {
@@ -256,6 +260,7 @@ export function registerAdminCurationRoutes(
   register('POST', '/curation/publish', async (queries, request, reply, userId) => {
     const draft = readPublish(request.body);
     const result = await queries.publish(userId, draft);
+    onCatalogMutated?.();
     reply.code(draft.collectionId ? 200 : 201);
     return result;
   });

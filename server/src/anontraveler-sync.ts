@@ -453,6 +453,7 @@ export function createAnontravelerSyncManager(dependencies: {
   runner: SyncTransactionRunner;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
+  onSynced?: () => void;
 }): AnontravelerSyncManager {
   const sleep = dependencies.sleep ?? defaultSleep;
   const now = dependencies.now ?? (() => new Date());
@@ -595,6 +596,9 @@ export function createAnontravelerSyncManager(dependencies: {
       status.state = 'idle';
       status.finishedAt = now().toISOString();
       running = false;
+      if (status.succeededTargets > 0) {
+        dependencies.onSynced?.();
+      }
     }
 
     return snapshotStatus();
@@ -605,7 +609,9 @@ export function createAnontravelerSyncManager(dependencies: {
 
     async syncSingleUrl(ownerUserId, rawUrl) {
       const collection = await dependencies.client.fetchCollectionByUrl(rawUrl);
-      return upsertAnontravelerCollection(dependencies.runner, ownerUserId, collection);
+      const result = await upsertAnontravelerCollection(dependencies.runner, ownerUserId, collection);
+      dependencies.onSynced?.();
+      return result;
     },
 
     async syncAll(ownerUserId, options = {}) {

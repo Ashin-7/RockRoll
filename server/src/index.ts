@@ -6,15 +6,18 @@ import {
 import { buildServer } from './app.js';
 import { loadServerConfig } from './config.js';
 import { createPostgresDatabase } from './database.js';
+import { createPublicCatalogCache } from './public-catalog-cache.js';
 
 const config = loadServerConfig();
 const database = config.databaseUrl
   ? createPostgresDatabase(config.databaseUrl)
   : undefined;
+const catalogCache = createPublicCatalogCache();
 const anontravelerSyncManager = database
   ? createAnontravelerSyncManager({
     client: createAnontravelerClient(),
     runner: database,
+    onSynced: () => catalogCache.invalidate(),
   })
   : undefined;
 
@@ -29,6 +32,7 @@ const app = buildServer(
     anontravelerSyncManager,
     anontravelerSyncDelayMs: config.anontravelerSyncDelayMs,
     anontravelerSyncScope: config.anontravelerSyncScope,
+    catalogCache,
   },
 );
 

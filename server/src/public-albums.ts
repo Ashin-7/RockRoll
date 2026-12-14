@@ -52,9 +52,10 @@ export const collectionAlbumCount = `(
 
 export function publicAlbumQueries(pool: Pick<Pool, 'query'>) {
   return {
-    async listPublicAlbums() {
+    async listPublicAlbums(limit = 50, offset = 0) {
       return (await pool.query<Album>(
-        `select ${albumFields} ${publicAlbumsFrom} order by a.updated_at desc, a.id`,
+        `select ${albumFields} ${publicAlbumsFrom} order by a.updated_at desc, a.id limit $1 offset $2`,
+        [limit, offset],
       )).rows;
     },
     async findPublicAlbumCoverUrl(id: string): Promise<string | undefined> {

@@ -1,22 +1,23 @@
 
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Button, Input } from '../../components/ui';
 import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
-import { AdminCatalogAuditModal } from './AdminCatalogAuditModal';
-import { AdminCollectionEditor } from './AdminCollectionEditor';
-import { AdminCollectionOrderModal } from './AdminCollectionOrderModal';
-import { AdminMissingCoversModal } from './AdminMissingCoversModal';
-import { AiCurationModal } from './AiCurationModal';
 import { AlbumCards } from './AlbumCards';
-import { CollectionSync } from './CollectionSync';
 import { QuickPracticeSong } from './QuickPracticeSong';
 import { StylePicker } from './StylePicker';
 import type { AlbumCollectionOption } from './album.types';
-import { clearAlbumCatalogCache, getAlbumCollectionById, listAlbumCollectionOptions } from './albums.service';
+import { clearAlbumCatalogCache, getAlbumCollectionById, listAlbumCollectionOptions, loadAlbumCatalogBootstrap } from './albums.service';
 import './AlbumListPage.css';
 import './AdminCuration.css';
+
+const AdminCatalogAuditModal = lazy(() => import('./AdminCatalogAuditModal').then(m => ({ default: m.AdminCatalogAuditModal })));
+const AdminCollectionEditor = lazy(() => import('./AdminCollectionEditor').then(m => ({ default: m.AdminCollectionEditor })));
+const AdminCollectionOrderModal = lazy(() => import('./AdminCollectionOrderModal').then(m => ({ default: m.AdminCollectionOrderModal })));
+const AdminMissingCoversModal = lazy(() => import('./AdminMissingCoversModal').then(m => ({ default: m.AdminMissingCoversModal })));
+const AiCurationModal = lazy(() => import('./AiCurationModal').then(m => ({ default: m.AiCurationModal })));
+const CollectionSync = lazy(() => import('./CollectionSync').then(m => ({ default: m.CollectionSync })));
 
 const pageSize = 30;
 type EditableCollection = Pick<AlbumCollectionOption, 'id' | 'title' | 'description'>;
@@ -84,7 +85,10 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
   const [revision, setRevision] = useState(0);
   const [panel, setPanel] = useState<CurationPanel>();
   const isAdmin = session?.role === 'admin';
-  const load = useCallback(() => listAlbumCollectionOptions(), [revision, isAdmin]);
+  const load = useCallback(
+    () => collectionId ? listAlbumCollectionOptions() : loadAlbumCatalogBootstrap(pageSize),
+    [collectionId, revision, isAdmin],
+  );
   const { data, loading, error } = useApiData(load);
   const id = collectionId ?? data?.[0]?.id ?? '';
   const directory = data?.filter(collection => collection.title.toLowerCase().includes(query.trim().toLowerCase()));
@@ -112,19 +116,23 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
           <Button aria-disabled={!data} onClick={() => { if (data) setPanel({ mode: 'order' }); }}>排序榜单</Button>
           <Button onClick={() => setPanel({ mode: 'audit' })}>全库体检</Button>
         </div>
-        <CollectionSync onSynced={refresh} />
+        <Suspense fallback={null}>
+          <CollectionSync onSynced={refresh} />
+        </Suspense>
       </div>
-      {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
-        onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
-      {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
-      {panel?.mode === 'editJson' && panel.collection.id === id && <AiCurationModal collection={panel.collection}
-        onClose={closePanel} onPublished={showCollection} />}
-      {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
-        onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
-      {panel?.mode === 'audit' && <AdminCatalogAuditModal onClose={closePanel}
-        onSaved={() => refresh(undefined, true)} />}
-      {panel?.mode === 'missingCovers' && panel.collection.id === id && <AdminMissingCoversModal
-        collection={panel.collection} onClose={closePanel} onSaved={() => setRevision(value => value + 1)} />}
+      <Suspense fallback={null}>
+        {panel?.mode === 'collection' && <AdminCollectionEditor collection={panel.collection}
+          onClose={closePanel} onChanged={refresh} onCreated={showCollection} onDeleted={afterDelete} />}
+        {panel?.mode === 'create' && <AiCurationModal onClose={closePanel} onPublished={showCollection} />}
+        {panel?.mode === 'editJson' && panel.collection.id === id && <AiCurationModal collection={panel.collection}
+          onClose={closePanel} onPublished={showCollection} />}
+        {panel?.mode === 'order' && <AdminCollectionOrderModal collections={data ?? []}
+          onClose={closePanel} onSaved={() => { closePanel(); refresh(); }} />}
+        {panel?.mode === 'audit' && <AdminCatalogAuditModal onClose={closePanel}
+          onSaved={() => refresh(undefined, true)} />}
+        {panel?.mode === 'missingCovers' && panel.collection.id === id && <AdminMissingCoversModal
+          collection={panel.collection} onClose={closePanel} onSaved={() => setRevision(value => value + 1)} />}
+      </Suspense>
     </>}
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">

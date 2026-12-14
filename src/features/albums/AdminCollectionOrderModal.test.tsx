@@ -36,6 +36,13 @@ function mockCatalog(initial = catalog, save = async (_ids: string[]) => dataRes
       return response;
     }
     const resource = path.split('?')[0];
+    if (resource === '/api/albums/bootstrap') {
+      const first = directory[0];
+      return dataResponse({
+        collections: directory,
+        defaultCollection: first ? { ...first, albums: [], availableStyles: [], totalAlbumCount: first.albumCount } : null,
+      });
+    }
     if (resource === directoryPath) return dataResponse(directory);
     if (resource.startsWith(directoryPath + '/')) {
       const item = directory.find(({ id }) => resource === directoryPath + '/' + id);
@@ -53,7 +60,7 @@ async function openOrder() {
   const opener = screen.getByRole('button', { name: '排序榜单' });
   await waitFor(() => expect(opener).toHaveAttribute('aria-disabled', 'false'));
   await user.click(opener);
-  const dialog = within(screen.getByRole('dialog', { name: '排序榜单' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '排序榜单' }));
   const queue = within(dialog.getByRole('region', { name: '自定义置顶队列' }));
   const pool = within(dialog.getByRole('region', { name: '全部榜单池' }));
   return { user, opener, dialog, queue, pool };
@@ -192,7 +199,7 @@ it('keeps edits after a failed save and refreshes both directory and default pag
   expect(dialog.getByRole('button', { name: '正在保存…' })).toBeDisabled();
   expect(dialog.getByRole('button', { name: '取消' })).toBeDisabled();
   expect(dialog.getByRole('searchbox')).toBeDisabled();
-  expect(fetch.mock.calls.filter(([path]) => path === directoryPath)).toHaveLength(1);
+  expect(fetch.mock.calls.filter(([path]) => path.startsWith('/api/albums/bootstrap'))).toHaveLength(1);
   await act(async () => finishSave(errorResponse(403, 'FORBIDDEN')));
   expect(dialog.getByRole('alert')).toHaveTextContent('当前账号无权执行此操作。');
   expect(queuedTitles(queue)).toEqual([third.title, first.title, second.title]);
@@ -208,6 +215,5 @@ it('keeps edits after a failed save and refreshes both directory and default pag
   for (const [, request] of writes) expect(request).toMatchObject({
     method: 'PUT', body: JSON.stringify({ orderedIds: [third.id, first.id, second.id] }),
   });
-  expect(fetch.mock.calls.some(([path]) => path.startsWith(directoryPath + '?catalogRevision='))).toBe(true);
-  expect(fetch.mock.calls.some(([path]) => path.startsWith(directoryPath + '/third?') && path.includes('&catalogRevision='))).toBe(true);
+  expect(fetch.mock.calls.some(([path]) => path.startsWith('/api/albums/bootstrap?pageSize=30&catalogRevision='))).toBe(true);
 });

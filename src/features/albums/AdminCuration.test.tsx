@@ -130,7 +130,7 @@ it('creates a collection, searches for albums and confirms before deleting', asy
   render(<AlbumListPage collectionId={collection.id} session={session} />);
   expect(screen.queryByRole('button', { name: /AI 策展组榜/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '+ 新建榜单' }));
-  const create = within(screen.getByRole('dialog', { name: '新建榜单' }));
+  const create = within(await screen.findByRole('dialog', { name: '新建榜单' }));
   expect(create.getByRole('button', { name: 'AI 策展组榜', pressed: true })).toBeInTheDocument();
   expect(create.getByRole('textbox', { name: '榜单主题' })).toBeVisible();
   await user.click(create.getByRole('button', { name: '手动创建空白榜单', pressed: false }));
@@ -147,7 +147,7 @@ it('creates a collection, searches for albums and confirms before deleting', asy
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
   await user.click(await screen.findByRole('button', { name: '管理此榜单' }));
-  const edit = within(screen.getByRole('dialog', { name: '管理此榜单' }));
+  const edit = within(await screen.findByRole('dialog', { name: '管理此榜单' }));
   expect(screen.getByRole('dialog', { name: '管理此榜单' })).toHaveClass('curation-panel--drawer');
   await user.type(await edit.findByLabelText('搜索库内专辑'), 'Thrust');
   await user.click(await edit.findByRole('button', { name: '+ 加入' }));

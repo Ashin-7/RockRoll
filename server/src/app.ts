@@ -37,6 +37,7 @@ import { createLoginThrottle, type LoginThrottle } from './login-throttle.js';
 import { registerMediaRoutes } from './media-routes.js';
 import { verifyPassword } from './password.js';
 import { registerPracticeRoutes } from './practice-routes.js';
+import { createPublicCatalogCache, type PublicCatalogCache } from './public-catalog-cache.js';
 import { albumCoverRoute, registerPublicCatalogRoutes } from './public-catalog-routes.js';
 import { isReservedApiPath, tryServeStaticWeb } from './static-web.js';
 
@@ -52,6 +53,7 @@ export interface ServerDependencies {
   anontravelerSyncManager?: AnontravelerSyncManager;
   anontravelerSyncDelayMs?: number;
   anontravelerSyncScope?: AnontravelerSyncScope;
+  catalogCache?: PublicCatalogCache;
   now?: () => Date;
 }
 
@@ -133,12 +135,15 @@ export function buildServer(
   const now = dependencies.now ?? (() => new Date());
   const defaultSyncDelayMs = dependencies.anontravelerSyncDelayMs ?? 300;
   const defaultSyncScope = dependencies.anontravelerSyncScope ?? 'ranks';
+  const catalogCache = dependencies.catalogCache ?? createPublicCatalogCache();
+  const invalidateCatalogCache = () => catalogCache.invalidate();
   const anontravelerSyncManager = dependencies.anontravelerSyncManager
     ?? (dependencies.database
       ? createAnontravelerSyncManager({
         client: dependencies.anontravelerClient ?? createAnontravelerClient(),
         runner: dependencies.database,
         now,
+        onSynced: invalidateCatalogCache,
       })
       : undefined);
 
@@ -179,7 +184,7 @@ export function buildServer(
   registerPublicCatalogRoutes(app, dependencies.database, {
     filesDir: dependencies.filesDir,
     fetchImpl: dependencies.coverFetch,
-  });
+  }, catalogCache);
 
   app.addHook('onRequest', async (request, reply) => {
     const routeUrl = request.routeOptions.url;
@@ -378,8 +383,8 @@ export function buildServer(
     data: request.authContext,
   }));
 
-  registerAdminCatalogRoutes(app, requireAdmin, dependencies.database);
-  registerAdminCurationRoutes(app, requireAdmin, dependencies.database, dependencies.filesDir);
+  registerAdminCatalogRoutes(app, requireAdmin, dependencies.database, invalidateCatalogCache);
+  registerAdminCurationRoutes(app, requireAdmin, dependencies.database, dependencies.filesDir, invalidateCatalogCache);
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',
@@ -413,6 +418,7 @@ export function buildServer(
 
       try {
         const result = await anontravelerSyncManager.syncSingleUrl(request.authContext.userId, rawUrl);
+        invalidateCatalogCache();
         return { data: result };
       } catch (error) {
         if (error instanceof AnontravelerFetchError) {
@@ -475,6 +481,7 @@ export function buildServer(
             delayMs,
             limit,
           });
+          invalidateCatalogCache();
           return { data: result };
         }
 
@@ -520,6 +527,7 @@ export function buildServer(
         request.url,
         request.method,
         reply,
+        request.headers['if-none-match'],
       );
       if (served) {
         return;

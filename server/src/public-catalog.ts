@@ -30,13 +30,11 @@ interface CatalogMatches {
 }
 
 const artistFields = `ar.id, ar.name, ar.country, ar.begin_year as "beginYear", ar.end_year as "endYear"`;
-const artistAlbumCount = `coalesce(counts.album_count, 0)`;
-const artistAlbumCounts = `left join (
-  select a.artist_id, count(*)::int as album_count
+const artistAlbumCount = `(
+  select count(*)::int
   from public.albums a
-  where a.visibility = 'public' and a.artist_id is not null
-  group by a.artist_id
-) counts on counts.artist_id = ar.id`;
+  where a.artist_id = ar.id and a.visibility = 'public'
+)`;
 const artistMatches = `(
   ar.name ilike $1 escape '!' or ar.sort_name ilike $1 escape '!' or ar.notes ilike $1 escape '!'
 )`;
@@ -69,12 +67,14 @@ export function publicCatalogQueries(pool: Pick<Pool, 'query'>) {
             or array_to_string(a.styles, E'\\x1f') ilike $1 escape '!'
           )
           order by a.title, a.id limit $2
-        ), artists as (
-          select ${artistFields}, ${artistAlbumCount} as "albumCount"
+        ), matched_artists as (
+          select ${artistFields}
           from public.artists ar
-          ${artistAlbumCounts}
           where ar.visibility = 'public' and ${artistMatches}
           order by ar.name, ar.id limit $2
+        ), artists as (
+          select ar.*, ${artistAlbumCount} as "albumCount"
+          from matched_artists ar
         )
         select
           coalesce((select json_agg(c order by c.title, c.id) from collections c), '[]'::json) as collections,
@@ -85,11 +85,16 @@ export function publicCatalogQueries(pool: Pick<Pool, 'query'>) {
     },
     async listPublicArtists(query = '', limit: number | null = null, offset = 0) {
       return (await pool.query<ArtistSearchResult & { notes: string }>(`
-        select ${artistFields}, ar.notes, ${artistAlbumCount} as "albumCount"
-        from public.artists ar
-        ${artistAlbumCounts}
-        where ar.visibility = 'public' and ($1::text is null or ${artistMatches})
-        order by ar.updated_at desc, ar.id limit $2 offset $3
+        with paged as (
+          select ${artistFields}, ar.notes, ar.updated_at
+          from public.artists ar
+          where ar.visibility = 'public' and ($1::text is null or ${artistMatches})
+          order by ar.updated_at desc, ar.id limit $2 offset $3
+        )
+        select ar.id, ar.name, ar.country, ar."beginYear", ar."endYear", ar.notes,
+          ${artistAlbumCount} as "albumCount"
+        from paged ar
+        order by ar.updated_at desc, ar.id
       `, [query ? catalogSearchPattern(query) : null, limit, offset])).rows;
     },
     async findPublicArtistById(id: string) {

@@ -24,7 +24,7 @@ export function AlbumCards({ albums, reviews = false, renderAction }: {
         <article className="record-card" key={album.id + ':' + index}>
           {album.rank != null && <span className="record-rank">{reviews ? '' : '#'}{formatRank(album.rank)}</span>}
           <a className="record-card__cover" aria-label={album.title} href={'#album/' + encodeURIComponent(album.id)}>
-            <AlbumCover url={buildAlbumCoverProxyUrl(album.id, album.coverUrl)} />
+            <AlbumCover url={buildAlbumCoverProxyUrl(album.id, album.coverUrl)} eager={index < 6} />
           </a>
           <div className="record-card__text">
             <h3><a href={'#album/' + encodeURIComponent(album.id)}>{album.title}</a></h3>

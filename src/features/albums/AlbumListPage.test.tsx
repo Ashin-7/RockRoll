@@ -10,9 +10,13 @@ const album = { id: 'record', title: '唱片标题', artistName: '艺人', cover
   albumType: 'album', styles: ['Jazz'], rank: 3, reviewNote: '完整中文乐评。' };
 
 it('filters the directory, renders ranked reviews and queries styles and pages', async () => {
-  const requests = vi.fn(async (path: string) => path === '/api/albums/collections'
-    ? dataResponse([collection, { ...collection, id: 'two', title: '另一份榜单' }])
-    : dataResponse({ ...collection, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 52 }));
+  const list = [collection, { ...collection, id: 'two', title: '另一份榜单' }];
+  const page = { ...collection, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 52 };
+  const requests = vi.fn(async (path: string) => {
+    if (path.startsWith('/api/albums/bootstrap')) return dataResponse({ collections: list, defaultCollection: page });
+    if (path === '/api/albums/collections') return dataResponse(list);
+    return dataResponse(page);
+  });
   vi.stubGlobal('fetch', requests);
   const { container } = render(<AlbumListPage collectionId={null} session={null} />);
   expect(await screen.findByText('#03')).toBeInTheDocument();
@@ -32,9 +36,12 @@ it('filters the directory, renders ranked reviews and queries styles and pages',
 
 it('supports searching inside the style dropdown and clearing the active style', async () => {
   const styles = Array.from({ length: 12 }, (_, index) => `曲风${index + 1}`);
-  vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/albums/collections'
-    ? dataResponse([collection])
-    : dataResponse({ ...collection, albums: [album], availableStyles: styles, totalAlbumCount: 1 })));
+  const page = { ...collection, albums: [album], availableStyles: styles, totalAlbumCount: 1 };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path.startsWith('/api/albums/bootstrap')) return dataResponse({ collections: [collection], defaultCollection: page });
+    if (path === '/api/albums/collections') return dataResponse([collection]);
+    return dataResponse(page);
+  }));
   render(<AlbumListPage collectionId={null} session={null} />);
   await userEvent.click(await screen.findByRole('button', { name: '曲风筛选' }));
   await userEvent.type(screen.getByLabelText('搜索曲风'), '12');
@@ -48,10 +55,12 @@ it('supports searching inside the style dropdown and clearing the active style',
 it.each(['user', 'admin'] as const)('only exposes sync and source links to the admin role (%s)', async role => {
   const withSource = { ...collection, sourceUrl: 'https://example.invalid/rank' };
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    const page = { ...withSource, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 1 };
     if (path.endsWith('/status')) return dataResponse({ state: 'idle' });
+    if (path.startsWith('/api/albums/bootstrap')) return dataResponse({ collections: [withSource], defaultCollection: page });
     if (path.startsWith('/api/albums/collections?')) return dataResponse([withSource]);
     if (path === '/api/albums/collections') return dataResponse([withSource]);
-    return dataResponse({ ...withSource, albums: [album], availableStyles: ['Jazz'], totalAlbumCount: 1 });
+    return dataResponse(page);
   }));
   render(<AlbumListPage collectionId={null} session={{ id: 'account', email: '', displayName: null, role }} />);
   await screen.findByText('#03');

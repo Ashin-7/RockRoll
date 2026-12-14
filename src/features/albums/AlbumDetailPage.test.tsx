@@ -14,7 +14,7 @@ const albumUpdatePath = '/api/admin/albums/record';
 
 async function openEditor() {
   await userEvent.click(await screen.findByRole('button', { name: '编辑专辑' }));
-  return within(screen.getByRole('dialog', { name: '编辑专辑' }));
+  return within(await screen.findByRole('dialog', { name: '编辑专辑' }));
 }
 
 function editorApi(options: {

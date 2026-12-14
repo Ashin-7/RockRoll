@@ -213,6 +213,7 @@ describe('public album cover route', () => {
         'x-cover-cache': 'HIT',
         'x-content-type-options': 'nosniff',
       });
+      expect(find).toHaveBeenCalledTimes(1);
       expect(find).toHaveBeenCalledWith(albumId);
       expect(fetchImpl).toHaveBeenCalledOnce();
     } finally {

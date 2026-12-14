@@ -22,7 +22,7 @@ mkdir -p "$BACKUP_DIR"
 
 docker compose -f "${PROJECT_DIR}/docker-compose.yml" exec -T postgres \
   pg_dump -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner --no-privileges \
-  | gzip -9 > "$TARGET_FILE"
+  | gzip -1 > "$TARGET_FILE"
 
 find "$BACKUP_DIR" -type f -name "${DB_NAME}-*.sql.gz" -mtime +14 -delete
 echo "Backup created: ${TARGET_FILE}"

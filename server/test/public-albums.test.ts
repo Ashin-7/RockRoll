@@ -4,6 +4,7 @@ import { buildServer } from '../src/app.js';
 import { createPostgresDatabase } from '../src/database.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
+const missingId = '33333333-3333-4333-8333-333333333333';
 const publicCacheControl = 'public, max-age=60, stale-while-revalidate=300';
 
 describe('public album reads', () => {
@@ -62,14 +63,19 @@ describe('public album reads', () => {
       const list = await app.inject('/api/albums');
       expect(list.json().data).toEqual([album]);
       expect(list.headers['cache-control']).toBeUndefined();
+      expect((await app.inject('/api/albums?limit=101')).statusCode).toBe(400);
       const response = await app.inject('/api/albums/' + id);
       expect(response.statusCode).toBe(200);
       expect(response.json().data).toEqual(detail);
       expect(response.headers['cache-control']).toBe(publicCacheControl);
-      const missing = await app.inject('/api/albums/' + id);
+      const cached = await app.inject('/api/albums/' + id);
+      expect(cached.statusCode).toBe(200);
+      expect(find).toHaveBeenCalledTimes(1);
+      const missing = await app.inject('/api/albums/' + missingId);
       expect(missing.statusCode).toBe(404);
       expect(missing.headers['cache-control']).toBeUndefined();
       expect(find).toHaveBeenCalledWith(id);
+      expect(find).toHaveBeenCalledWith(missingId);
     } finally {
       await app.close();
     }
@@ -150,7 +156,7 @@ describe('public catalog routes', () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe(publicCacheControl);
       expect(response.json().data).toEqual({ ...artist, albums });
-      expect((await app.inject('/api/artists/' + id)).statusCode).toBe(404);
+      expect((await app.inject('/api/artists/' + missingId)).statusCode).toBe(404);
       expect((await app.inject('/api/artists/invalid')).statusCode).toBe(404);
     } finally {
       await app.close();
@@ -205,6 +211,31 @@ describe('public catalog routes', () => {
       expect(adminDetail.statusCode).toBe(200);
       expect(adminDetail.headers['cache-control']).toBe('private, no-store');
       expect(adminDetail.json().data.sourceUrl).toBe('https://example.invalid/rank');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('serves default catalog bootstrap in one request and shares anonymous cache', async () => {
+    const database = createPostgresDatabase('postgresql://localhost/unused');
+    const collection = { id, title: 'Top records', source: 'anontraveler', sourceUrl: 'https://example.invalid/rank', description: '' };
+    const collectionPage = { ...collection, albums: [], availableStyles: ['Jazz'], totalAlbumCount: 1 };
+    const listSpy = vi.spyOn(database, 'listAlbumCollectionOptions').mockResolvedValue([{ ...collection, albumCount: 1, sortOrder: 1 }]);
+    const detailSpy = vi.spyOn(database, 'findAlbumCollection').mockResolvedValue(collectionPage);
+    const app = buildServer({}, { database });
+    try {
+      const boot = await app.inject('/api/albums/bootstrap?pageSize=30');
+      expect(boot.statusCode).toBe(200);
+      expect(boot.headers['cache-control']).toBe(publicCacheControl);
+      expect(boot.json().data).toEqual({
+        collections: [{ ...collection, sourceUrl: '', albumCount: 1, sortOrder: 1 }],
+        defaultCollection: { ...collectionPage, sourceUrl: '' },
+      });
+      expect((await app.inject('/api/albums/collections')).statusCode).toBe(200);
+      expect((await app.inject(`/api/albums/collections/${id}?pageIndex=0&pageSize=30`)).statusCode).toBe(200);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(detailSpy).toHaveBeenCalledTimes(1);
+      expect((await app.inject('/api/albums/bootstrap?pageSize=0')).statusCode).toBe(400);
     } finally {
       await app.close();
     }

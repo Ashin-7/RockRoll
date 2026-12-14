@@ -2,6 +2,18 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rockroll_app}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}

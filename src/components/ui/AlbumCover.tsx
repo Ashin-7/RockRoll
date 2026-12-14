@@ -11,16 +11,17 @@ export function buildAlbumCoverProxyUrl(albumId: string, coverUrl?: string | nul
   return `/api/albums/${encodeURIComponent(albumId)}/cover?v=${version}`;
 }
 
-function AlbumCoverImage({ url }: { url: string }) {
+function AlbumCoverImage({ url, eager = false }: { url: string; eager?: boolean }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'placeholder'>('loading');
   return <span className={`record-cover record-cover--${status}`} aria-hidden="true">
-    {status !== 'placeholder' && <img className="record-cover__image" alt="" src={url} loading="lazy" decoding="async"
+    {status !== 'placeholder' && <img className="record-cover__image" alt="" src={url}
+      loading={eager ? 'eager' : 'lazy'} decoding="async"
       referrerPolicy="no-referrer" width="240" height="240"
       onLoad={() => setStatus('ready')} onError={() => setStatus('placeholder')} />}
   </span>;
 }
 
-export function AlbumCover({ url }: { url?: string | null }) {
-  return url ? <AlbumCoverImage key={url} url={url} />
+export function AlbumCover({ url, eager = false }: { url?: string | null; eager?: boolean }) {
+  return url ? <AlbumCoverImage key={url} url={url} eager={eager} />
     : <span className="record-cover record-cover--placeholder" aria-hidden="true" />;
 }

@@ -22,12 +22,19 @@ const songProjection = `
       on ar.id = sa.artist_id and (ar.visibility = 'public' or ar.user_id = $1)
     where sa.user_id = $1 and sa.song_id = s.id
   ), '[]'::jsonb) as artists,
-  (select count(*) from public.practice_sessions as ps
-    where ps.user_id = $1 and ps.song_id = s.id) as practice_count,
-  (select coalesce(sum(ps.duration_minutes), 0) from public.practice_sessions as ps
-    where ps.user_id = $1 and ps.song_id = s.id) as total_practice_minutes,
-  (select max(ps.practiced_on) from public.practice_sessions as ps
-    where ps.user_id = $1 and ps.song_id = s.id) as last_practiced_on`;
+  coalesce(ps_stats.practice_count, 0) as practice_count,
+  coalesce(ps_stats.total_practice_minutes, 0) as total_practice_minutes,
+  ps_stats.last_practiced_on`;
+
+const songPracticeStatsJoin = `
+  left join lateral (
+    select
+      count(*) as practice_count,
+      coalesce(sum(ps.duration_minutes), 0) as total_practice_minutes,
+      max(ps.practiced_on) as last_practiced_on
+    from public.practice_sessions as ps
+    where ps.user_id = $1 and ps.song_id = s.id
+  ) as ps_stats on true`;
 
 async function findSong(client: SyncSqlClient, ownerId: string, songId: string): Promise<SongRecord> {
   const result = await client.query<Record<string, unknown>>(
@@ -35,6 +42,7 @@ async function findSong(client: SyncSqlClient, ownerId: string, songId: string):
      from public.songs as s
      left join public.albums as al
        on al.id = s.album_id and (al.visibility = 'public' or al.user_id = $1)
+     ${songPracticeStatsJoin}
      where s.user_id = $1 and s.id = $2`,
     [ownerId, songId],
   );
@@ -120,6 +128,7 @@ export function privateSongQueries(runner: SyncTransactionRunner) {
            from public.songs as s
            left join public.albums as al
              on al.id = s.album_id and (al.visibility = 'public' or al.user_id = $1)
+           ${songPracticeStatsJoin}
            where ${conditions.join(' and ')}
            order by s.updated_at desc, s.id`,
           values,

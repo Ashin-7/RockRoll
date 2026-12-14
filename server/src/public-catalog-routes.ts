@@ -1,14 +1,17 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorPayload } from './api-errors.js';
 import { resolveRequestSession } from './auth.js';
-import { createCoverCache, type CachedCover } from './cover-cache.js';
+import { createCoverCache, type OpenedCover } from './cover-cache.js';
 import type { DatabaseConnection } from './database.js';
+import { createPublicCatalogCache, type PublicCatalogCache } from './public-catalog-cache.js';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const albumCoverIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const albumCoverRoute = '/api/albums/:id/cover';
 const defaultLimit = 20;
 const maxLimit = 50;
+const defaultAlbumsLimit = 50;
+const maxAlbumsLimit = 100;
 const maxOffset = 2_147_483_647;
 
 const publicCache = {
@@ -51,6 +54,7 @@ export function registerPublicCatalogRoutes(
   app: FastifyInstance,
   database?: DatabaseConnection,
   coverOptions?: Parameters<typeof createCoverCache>[0],
+  catalogCache: PublicCatalogCache = createPublicCatalogCache(),
 ): void {
   const coverCache = createCoverCache(coverOptions);
   app.get<{ Params: { id: string } }>(albumCoverRoute, async (request, reply) => {
@@ -60,12 +64,12 @@ export function registerPublicCatalogRoutes(
     if (!database) {
       return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
     }
-    const coverUrl = (await database.findPublicAlbumCoverUrl(id))?.trim();
+    const coverUrl = await catalogCache.getCoverUrl(id, () => database.findPublicAlbumCoverUrl(id));
     if (!coverUrl) return notFound();
 
-    let cover: CachedCover;
+    let cover: OpenedCover;
     try {
-      cover = await coverCache.get(coverUrl);
+      cover = await coverCache.open(coverUrl, request.headers['if-none-match']);
     } catch {
       return reply.header('cache-control', 'no-store').code(502)
         .send(createErrorPayload(request.id, 'COVER_UPSTREAM_FAILED', 'Album cover unavailable'));
@@ -76,11 +80,11 @@ export function registerPublicCatalogRoutes(
       'x-cover-cache': cover.cacheStatus,
       'x-content-type-options': 'nosniff',
     });
-    const matches = request.headers['if-none-match']?.split(',').some((value) => {
-      const tag = value.trim();
-      return tag === '*' || tag.replace(/^W\//, '') === cover.etag;
-    });
-    if (matches) return reply.code(304).send();
+    if (cover.kind === 'not-modified') return reply.code(304).send();
+    if (cover.kind === 'stream') {
+      reply.header('content-length', String(cover.size));
+      return reply.type(cover.contentType).send(cover.stream);
+    }
     return reply.type(cover.contentType).send(cover.body);
   });
 
@@ -122,7 +126,10 @@ export function registerPublicCatalogRoutes(
     if (!database) {
       return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
     }
-    const artist = await database.findPublicArtistById(request.params.artistId);
+    const artist = await catalogCache.getOrLoad(
+      `artist:${request.params.artistId}`,
+      () => database.findPublicArtistById(request.params.artistId),
+    );
     return artist ? { data: artist } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Artist not found'));
   });
 
@@ -136,23 +143,70 @@ export function registerPublicCatalogRoutes(
         return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
       }
     });
-    albums.get('/', async () => ({ data: await database!.listPublicAlbums() }));
+    albums.get<{ Querystring: { limit?: unknown; offset?: unknown } }>('/', async (request, reply) => {
+      const limit = request.query.limit === undefined
+        ? defaultAlbumsLimit : queryInteger(request.query.limit, 1, maxAlbumsLimit);
+      const offset = request.query.offset === undefined
+        ? 0 : queryInteger(request.query.offset, 0, maxOffset);
+      if (limit === undefined || offset === undefined) {
+        return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid album pagination parameters'));
+      }
+      return { data: await database!.listPublicAlbums(limit, offset) };
+    });
+    albums.get<{ Querystring: { pageSize?: unknown } }>('/bootstrap', publicCache, async (request, reply) => {
+      const pageSize = request.query.pageSize === undefined
+        ? 30 : queryInteger(request.query.pageSize, 1, 500);
+      if (pageSize === undefined) {
+        return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid bootstrap pageSize parameter'));
+      }
+      const isAdmin = await isAdminCatalogRequest(request, database);
+      if (isAdmin) {
+        const collections = await database!.listAlbumCollectionOptions();
+        const firstId = collections[0]?.id;
+        const defaultCollection = firstId
+          ? (await database!.findAlbumCollection(firstId, 0, pageSize, '')) ?? null
+          : null;
+        reply.header('cache-control', 'private, no-store');
+        return { data: { collections, defaultCollection } };
+      }
+      const collections = await catalogCache.getOrLoad('collections:public', async () => (
+        (await database!.listAlbumCollectionOptions()).map((collection) => ({ ...collection, sourceUrl: '' }))
+      )) ?? [];
+      const firstId = collections[0]?.id;
+      const defaultCollection = firstId
+        ? await catalogCache.getOrLoad(`collection:${firstId}:0:${pageSize}:`, async () => {
+          const found = await database!.findAlbumCollection(firstId, 0, pageSize, '');
+          return found ? { ...found, sourceUrl: '' } : undefined;
+        }) ?? null
+        : null;
+      return { data: { collections, defaultCollection } };
+    });
     albums.get<{ Querystring: { q?: unknown } }>('/collections', publicCache, async (request, reply) => {
       const query = queryText(request.query.q);
       if (query === undefined) {
         return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', 'Invalid collection search parameter'));
       }
       const isAdmin = await isAdminCatalogRequest(request, database);
-      const collections = query
-        ? await database!.listAlbumCollectionOptions(query) : await database!.listAlbumCollectionOptions();
       if (isAdmin) {
+        const collections = query
+          ? await database!.listAlbumCollectionOptions(query) : await database!.listAlbumCollectionOptions();
         reply.header('cache-control', 'private, no-store');
         return { data: collections };
       }
+      if (!query) {
+        const collections = await catalogCache.getOrLoad('collections:public', async () => (
+          (await database!.listAlbumCollectionOptions()).map((collection) => ({ ...collection, sourceUrl: '' }))
+        ));
+        return { data: collections ?? [] };
+      }
+      const collections = await database!.listAlbumCollectionOptions(query);
       return { data: collections.map((collection) => ({ ...collection, sourceUrl: '' })) };
     });
     albums.get<{ Params: { id: string } }>('/:id', publicCache, async (request, reply) => {
-      const data = await database!.findPublicAlbum(request.params.id);
+      const data = await catalogCache.getOrLoad(
+        `album:${request.params.id}`,
+        () => database!.findPublicAlbum(request.params.id),
+      );
       return data ? { data } : reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Album not found'));
     });
     albums.get<{
@@ -171,16 +225,27 @@ export function registerPublicCatalogRoutes(
       } },
     }, async (request, reply) => {
       const { pageIndex = 0, pageSize, style = '' } = request.query;
+      const normalizedStyle = style.trim();
       const isAdmin = await isAdminCatalogRequest(request, database);
-      const data = await database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, style.trim());
-      if (!data) {
-        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
-      }
       if (isAdmin) {
+        const data = await database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, normalizedStyle);
+        if (!data) {
+          return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
+        }
         reply.header('cache-control', 'private, no-store');
         return { data };
       }
-      return { data: { ...data, sourceUrl: '' } };
+      const data = await catalogCache.getOrLoad(
+        `collection:${request.params.id}:${pageIndex}:${pageSize ?? 'all'}:${normalizedStyle}`,
+        async () => {
+          const found = await database!.findAlbumCollection(request.params.id, pageIndex, pageSize ?? null, normalizedStyle);
+          return found ? { ...found, sourceUrl: '' } : undefined;
+        },
+      );
+      if (!data) {
+        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Collection not found'));
+      }
+      return { data };
     });
   }, { prefix: '/api/albums' });
 }

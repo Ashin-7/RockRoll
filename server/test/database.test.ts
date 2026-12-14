@@ -48,8 +48,8 @@ describe('self-hosted database Artist reads', () => {
     expect(sql).toMatch(/from public\.artists/i);
     expect(sql).toMatch(/where ar\.visibility = 'public'/i);
     expect(sql).toMatch(/a\.visibility = 'public'/i);
-    expect(sql).toMatch(/left join \(\s*select a\.artist_id, count\(\*\)::int as album_count/i);
-    expect(sql).not.toMatch(/select count\(\*\)::int from public\.albums a where a\.artist_id = ar\.id/i);
+    expect(sql).toMatch(/with paged as \(/i);
+    expect(sql).toMatch(/from paged ar/i);
     expect(sql).toMatch(/order by ar\.updated_at desc, ar\.id/i);
     expect(sql).not.toMatch(/\buser_id\b/i);
     expect(sql).not.toMatch(/\bvisibility\b\s*,/i);

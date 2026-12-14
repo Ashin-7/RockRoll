@@ -5,6 +5,7 @@ import { IDENTITY_FOUNDATION_MIGRATION } from '../src/migrations/identity-founda
 import { IDENTITY_SESSION_READ_MIGRATION } from '../src/migrations/identity-session-read.js';
 import { BUSINESS_FOUNDATION_MIGRATION } from '../src/migrations/business-foundation.js';
 import { CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION } from '../src/migrations/catalog-normalization-and-runtime-access.js';
+import { CATALOG_SEARCH_TRGM_AND_CLEANUP_MIGRATION } from '../src/migrations/catalog-search-trgm-and-cleanup.js';
 import { COLLECTION_SORT_ORDER_MIGRATION } from '../src/migrations/collection-sort-order.js';
 import { DATABASE_MIGRATIONS } from '../src/migrations/index.js';
 import { PUBLIC_ARTISTS_READ_MIGRATION } from '../src/migrations/public-artists-read.js';
@@ -112,6 +113,7 @@ describe('self-hosted database migrations', () => {
       PUBLIC_ALBUMS_READ_MIGRATION,
       CATALOG_NORMALIZATION_AND_RUNTIME_ACCESS_MIGRATION,
       COLLECTION_SORT_ORDER_MIGRATION,
+      CATALOG_SEARCH_TRGM_AND_CLEANUP_MIGRATION,
     ]);
     expect(() => validateMigrationRegistry(DATABASE_MIGRATIONS)).not.toThrow();
   });

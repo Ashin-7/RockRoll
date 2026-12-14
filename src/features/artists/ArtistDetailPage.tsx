@@ -1,13 +1,14 @@
 
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Button } from '../../components/ui';
 import { useApiData } from '../../lib/useApiData';
 import { AlbumCards } from '../albums/AlbumCards';
 import type { AuthSession } from '../auth/auth.service';
-import { AdminArtistEditorModal } from './AdminArtistEditorModal';
 import { artistPeriod } from './ArtistListPage';
 import { getArtistById } from './artists.service';
 import './ArtistDetailPage.css';
+
+const AdminArtistEditorModal = lazy(() => import('./AdminArtistEditorModal').then(m => ({ default: m.AdminArtistEditorModal })));
 
 export function ArtistDetailPage({ artistId, session = null }: { artistId: string | null; session?: AuthSession | null }) {
   const [revision, setRevision] = useState(0);
@@ -29,11 +30,13 @@ export function ArtistDetailPage({ artistId, session = null }: { artistId: strin
       {artist.notes && <p className="review-text">{artist.notes}</p>}
       <h2>专辑 · {artist.albums.length}</h2>
       {artist.albums.length ? <AlbumCards albums={artist.albums} /> : <p className="muted">暂无公开专辑。</p>}
-      {session?.role === 'admin' && editing && <AdminArtistEditorModal artist={artist}
-        onClose={() => setEditing(false)} onSaved={() => {
-          setEditing(false);
-          setRevision(value => Math.max(value + 1, Date.now()));
-        }} />}
+      {session?.role === 'admin' && editing && <Suspense fallback={null}>
+        <AdminArtistEditorModal artist={artist}
+          onClose={() => setEditing(false)} onSaved={() => {
+            setEditing(false);
+            setRevision(value => Math.max(value + 1, Date.now()));
+          }} />
+      </Suspense>}
     </>}
   </article>;
 }

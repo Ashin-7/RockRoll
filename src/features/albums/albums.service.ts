@@ -12,9 +12,29 @@ interface CatalogCacheEntry<T> {
 }
 
 type CollectionOptionResponse = Omit<AlbumCollectionOption, 'sortOrder'> & { sortOrder?: number | null };
+interface CatalogBootstrapResponse {
+  collections: CollectionOptionResponse[];
+  defaultCollection: AlbumCollectionSummary | null;
+}
 
 const catalogCache = new Map<string, CatalogCacheEntry<unknown>>();
 let catalogRevision: string | undefined;
+
+function normalizeCollectionOptions(collections: CollectionOptionResponse[]): AlbumCollectionOption[] {
+  return collections.map(collection => ({ ...collection, sortOrder: collection.sortOrder ?? null }));
+}
+
+function seedCatalog<T>(path: string, value: T): void {
+  catalogCache.delete(path);
+  if (catalogCache.size >= catalogCacheLimit) {
+    const oldest = catalogCache.keys().next().value;
+    if (oldest !== undefined) catalogCache.delete(oldest);
+  }
+  catalogCache.set(path, {
+    promise: Promise.resolve(value),
+    expiresAt: Date.now() + catalogCacheTtlMs,
+  });
+}
 
 function readCatalog<T>(path: string, load: (path: string) => Promise<T>): Promise<T> {
   const cached = catalogCache.get(path) as CatalogCacheEntry<T> | undefined;
@@ -50,9 +70,30 @@ export function getAlbumById(id: string): Promise<AlbumDetail | null> {
 
 export function listAlbumCollectionOptions(): Promise<AlbumCollectionOption[]> {
   const path = apiQuery(endpoint + '/collections', { catalogRevision });
-  return readCatalog(path, async url => {
-    const collections = await apiGet<CollectionOptionResponse[]>(url);
-    return collections.map(collection => ({ ...collection, sortOrder: collection.sortOrder ?? null }));
+  return readCatalog(path, async url => normalizeCollectionOptions(await apiGet<CollectionOptionResponse[]>(url)));
+}
+
+export function loadAlbumCatalogBootstrap(pageSize = 30): Promise<AlbumCollectionOption[]> {
+  const directoryPath = apiQuery(endpoint + '/collections', { catalogRevision });
+  const cachedDirectory = catalogCache.get(directoryPath) as CatalogCacheEntry<AlbumCollectionOption[]> | undefined;
+  if (cachedDirectory && (cachedDirectory.expiresAt === undefined || cachedDirectory.expiresAt > Date.now())) {
+    return cachedDirectory.promise;
+  }
+  const bootstrapPath = apiQuery(endpoint + '/bootstrap', { pageSize, catalogRevision });
+  return readCatalog(bootstrapPath, async url => {
+    const payload = await apiGet<CatalogBootstrapResponse>(url);
+    const collections = normalizeCollectionOptions(payload.collections);
+    seedCatalog(directoryPath, collections);
+    if (payload.defaultCollection) {
+      const defaultPath = apiQuery(endpoint + '/collections/' + encodeURIComponent(payload.defaultCollection.id), {
+        pageIndex: 0,
+        pageSize,
+        style: '',
+        catalogRevision,
+      });
+      seedCatalog(defaultPath, payload.defaultCollection);
+    }
+    return collections;
   });
 }
 

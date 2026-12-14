@@ -12,6 +12,7 @@ export function registerAdminCatalogRoutes(
   app: FastifyInstance,
   requireAdmin: typeof RequireAdmin,
   database?: DatabaseConnection,
+  onCatalogMutated?: () => void,
 ): void {
   const catalog = database && adminCatalogQueries(database);
 
@@ -39,14 +40,18 @@ export function registerAdminCatalogRoutes(
           const target = { resource, id, collectionId };
           if (method === 'DELETE') {
             await catalog.delete(target);
+            onCatalogMutated?.();
             return reply.code(204).send();
           }
           const values = readCatalogBody(resource, request.body, method === 'POST');
           if (method === 'POST') {
             const data = await catalog.create(target, auth.userId, values);
+            onCatalogMutated?.();
             return reply.code(201).send({ data });
           }
-          return { data: await catalog.update(target, values) };
+          const data = await catalog.update(target, values);
+          onCatalogMutated?.();
+          return { data };
         } catch (error) {
           if (error instanceof InvalidCatalogInput) {
             return reply.code(400).send(createErrorPayload(request.id, 'INVALID_REQUEST', error.message));

@@ -35,7 +35,7 @@ it('prefills the admin editor and rejects blank names, invalid years and reverse
   vi.stubGlobal('fetch', requests);
   render(<ArtistDetailPage artistId="artist" session={admin} />);
   await userEvent.click(await screen.findByRole('button', { name: '编辑艺人' }));
-  const editor = within(screen.getByRole('dialog', { name: '编辑艺人' }));
+  const editor = within(await screen.findByRole('dialog', { name: '编辑艺人' }));
   const name = editor.getByLabelText('艺人名称');
   const begin = editor.getByLabelText('开始年份');
   const end = editor.getByLabelText('结束年份');
@@ -75,7 +75,7 @@ it('keeps the draft on failure, retries the PATCH and reloads the public detail'
   vi.stubGlobal('fetch', requests);
   render(<ArtistDetailPage artistId="artist" session={admin} />);
   await userEvent.click(await screen.findByRole('button', { name: '编辑艺人' }));
-  const editor = within(screen.getByRole('dialog', { name: '编辑艺人' }));
+  const editor = within(await screen.findByRole('dialog', { name: '编辑艺人' }));
   fireEvent.change(editor.getByLabelText('艺人名称'), { target: { value: ' 新艺人 ' } });
   fireEvent.change(editor.getByLabelText('国家 / 地区'), { target: { value: '  ' } });
   fireEvent.change(editor.getByLabelText('开始年份'), { target: { value: '' } });

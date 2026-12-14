@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import type { ReadStream } from 'node:fs';
+import { mkdir, open as openFile, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { get as httpGet } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { BlockList, isIP } from 'node:net';
@@ -97,6 +98,21 @@ export interface CachedCover {
   contentType: string;
   etag: string;
   cacheStatus: 'HIT' | 'MISS';
+}
+
+export type OpenedCover =
+  | { kind: 'not-modified'; contentType: string; etag: string; cacheStatus: 'HIT' | 'MISS' }
+  | { kind: 'stream'; stream: ReadStream; size: number; contentType: string; etag: string; cacheStatus: 'HIT' }
+  | { kind: 'buffer'; body: Buffer; contentType: string; etag: string; cacheStatus: 'HIT' | 'MISS' };
+
+const maxMetadataCacheEntries = 4_096;
+
+function etagMatches(ifNoneMatch: string | undefined, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  return ifNoneMatch.split(',').some((value) => {
+    const tag = value.trim();
+    return tag === '*' || tag.replace(/^W\//, '') === etag;
+  });
 }
 
 interface CoverCacheOptions {
@@ -223,14 +239,28 @@ async function writeAtomically(path: string, data: string | Buffer): Promise<voi
 
 export function createCoverCache({ filesDir, fetchImpl = fetchPublicCover, timeoutMs = 12000, maxBytes = 5 * 1024 * 1024 }: CoverCacheOptions = {}) {
   const inFlight = new Map<string, Promise<CachedCover>>();
+  const metadataCache = new Map<string, CoverMetadata>();
 
-  async function readMetadata(path: string): Promise<CoverMetadata | undefined> {
+  function rememberMetadata(hash: string, metadata: CoverMetadata): void {
+    metadataCache.delete(hash);
+    if (metadataCache.size >= maxMetadataCacheEntries) {
+      const oldest = metadataCache.keys().next().value;
+      if (oldest !== undefined) metadataCache.delete(oldest);
+    }
+    metadataCache.set(hash, metadata);
+  }
+
+  async function readMetadata(path: string, hash?: string): Promise<CoverMetadata | undefined> {
     try {
       const metadata: CoverMetadata = JSON.parse(await readFile(`${path}.json`, 'utf8'));
       if (!imageTypes.has(metadata.contentType) || !Number.isSafeInteger(metadata.size)
         || metadata.size < 1 || metadata.size > maxBytes) return undefined;
       const file = await stat(`${path}.bin`);
-      return file.isFile() && file.size === metadata.size ? metadata : undefined;
+      if (file.isFile() && file.size === metadata.size) {
+        if (hash) rememberMetadata(hash, metadata);
+        return metadata;
+      }
+      return undefined;
     } catch {
       return undefined;
     }
@@ -240,41 +270,82 @@ export function createCoverCache({ filesDir, fetchImpl = fetchPublicCover, timeo
     return filesDir ? join(filesDir, 'covers', hash.slice(0, 2), hash) : undefined;
   }
 
+  async function get(coverUrl: string): Promise<CachedCover> {
+    const hash = coverHash(coverUrl);
+    const pending = inFlight.get(hash);
+    if (pending) return pending;
+
+    const task = (async (): Promise<CachedCover> => {
+      const url = validateCoverUrl(new URL(coverUrl));
+      const etag = `"${hash}"`;
+      const path = cachePath(hash);
+      if (path) {
+        const metadata = await readMetadata(path, hash);
+        if (metadata) {
+          const body = await readFile(`${path}.bin`).catch(() => undefined);
+          if (body?.length === metadata.size) return { body, contentType: metadata.contentType, etag, cacheStatus: 'HIT' };
+        }
+      }
+      const { body, contentType } = await downloadWithTimeout(url, fetchImpl, maxBytes, timeoutMs);
+      if (path) {
+        await mkdir(dirname(path), { recursive: true });
+        await writeAtomically(`${path}.bin`, body);
+        const metadata = { contentType, size: body.length };
+        await writeAtomically(`${path}.json`, JSON.stringify(metadata));
+        rememberMetadata(hash, metadata);
+      }
+      return { body, contentType, etag, cacheStatus: 'MISS' };
+    })();
+    inFlight.set(hash, task);
+    try {
+      return await task;
+    } finally {
+      inFlight.delete(hash);
+    }
+  }
+
   return {
     async has(coverUrl: string): Promise<boolean> {
-      const path = cachePath(coverHash(coverUrl));
-      return !!path && !!await readMetadata(path);
-    },
-    async get(coverUrl: string): Promise<CachedCover> {
       const hash = coverHash(coverUrl);
-      const pending = inFlight.get(hash);
-      if (pending) return pending;
-
-      const task = (async (): Promise<CachedCover> => {
-        const url = validateCoverUrl(new URL(coverUrl));
-        const etag = `"${hash}"`;
-        const path = cachePath(hash);
-        if (path) {
-          const metadata = await readMetadata(path);
-          if (metadata) {
-            const body = await readFile(`${path}.bin`).catch(() => undefined);
-            if (body?.length === metadata.size) return { body, contentType: metadata.contentType, etag, cacheStatus: 'HIT' };
+      const path = cachePath(hash);
+      return !!path && !!await readMetadata(path, hash);
+    },
+    get,
+    async open(coverUrl: string, ifNoneMatch?: string): Promise<OpenedCover> {
+      const hash = coverHash(coverUrl);
+      const etag = `"${hash}"`;
+      const path = cachePath(hash);
+      if (path && !inFlight.has(hash)) {
+        const cachedMeta = metadataCache.get(hash);
+        const metadata = cachedMeta ?? await readMetadata(path, hash);
+        if (metadata) {
+          if (etagMatches(ifNoneMatch, etag)) {
+            if (!cachedMeta || await stat(`${path}.bin`).then((file) => file.isFile() && file.size === metadata.size, () => false)) {
+              return { kind: 'not-modified', contentType: metadata.contentType, etag, cacheStatus: 'HIT' };
+            }
+            metadataCache.delete(hash);
+          } else {
+            try {
+              const handle = await openFile(`${path}.bin`, 'r');
+              return {
+                kind: 'stream',
+                stream: handle.createReadStream(),
+                size: metadata.size,
+                contentType: metadata.contentType,
+                etag,
+                cacheStatus: 'HIT',
+              };
+            } catch {
+              metadataCache.delete(hash);
+            }
           }
         }
-        const { body, contentType } = await downloadWithTimeout(url, fetchImpl, maxBytes, timeoutMs);
-        if (path) {
-          await mkdir(dirname(path), { recursive: true });
-          await writeAtomically(`${path}.bin`, body);
-          await writeAtomically(`${path}.json`, JSON.stringify({ contentType, size: body.length }));
-        }
-        return { body, contentType, etag, cacheStatus: 'MISS' };
-      })();
-      inFlight.set(hash, task);
-      try {
-        return await task;
-      } finally {
-        inFlight.delete(hash);
       }
+      const cover = await get(coverUrl);
+      if (etagMatches(ifNoneMatch, cover.etag)) {
+        return { kind: 'not-modified', contentType: cover.contentType, etag: cover.etag, cacheStatus: cover.cacheStatus };
+      }
+      return { kind: 'buffer', ...cover };
     },
   };
 }

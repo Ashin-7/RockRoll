@@ -65,7 +65,7 @@ export function createPostgresDatabase(connectionString: string): DatabaseConnec
     application_name: 'rockroll-api',
     connectionTimeoutMillis: 3_000,
     idleTimeoutMillis: 10_000,
-    max: 5,
+    max: 10,
   });
 
   return {
