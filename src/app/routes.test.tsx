@@ -20,6 +20,7 @@ it('handles detail links, malformed IDs and toolbox', () => {
   expect(getRouteForHash('#album/album-id')).toBe('albumDetail');
   expect(getRouteForHash('#artist/artist-id')).toBe('artistDetail');
   expect(getRouteForHash('#artists')).toBe('artists');
+  expect(getRouteForHash('#wall')).toBe('wall');
   expect(getRouteForHash('#toolbox')).toBe('toolbox');
   expect(getRouteId('#archive/%E6%A6%9C')).toBe('榜');
   expect(getRouteId('#archive/%')).toBeNull();

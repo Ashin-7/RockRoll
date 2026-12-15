@@ -1,5 +1,5 @@
 
-export type AppRoute = 'auth' | 'albums' | 'albumDetail' | 'artists' | 'artistDetail' | 'practice' | 'songDetail' | 'toolbox';
+export type AppRoute = 'auth' | 'albums' | 'albumDetail' | 'artists' | 'artistDetail' | 'wall' | 'practice' | 'songDetail' | 'toolbox';
 export type PracticeTab = 'songs' | 'practice' | 'library';
 
 export function getRouteForHash(hash: string): AppRoute {
@@ -8,6 +8,7 @@ export function getRouteForHash(hash: string): AppRoute {
   if (/^#songs?\//.test(hash)) return 'songDetail';
   if (hash === '#songs' || hash === '#library' || hash === '#practice') return 'practice';
   if (hash === '#artists') return 'artists';
+  if (hash === '#wall') return 'wall';
   if (hash === '#auth') return 'auth';
   if (hash === '#toolbox') return 'toolbox';
   return 'albums';

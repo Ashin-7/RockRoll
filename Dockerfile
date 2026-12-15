@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY index.html vite.config.ts tsconfig.json ./
+COPY public ./public
 COPY src ./src
 COPY server/tsconfig.json ./server/tsconfig.json
 COPY server/src ./server/src

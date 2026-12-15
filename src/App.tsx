@@ -11,6 +11,7 @@ import { ArtistDetailPage } from './features/artists/ArtistDetailPage';
 import { AuthPage } from './features/auth/AuthPage';
 import { getCurrentSession, signOut, type AuthSession } from './features/auth/auth.service';
 import { PracticeRoom } from './features/practice/PracticeRoom';
+import { PhotoWallPage } from './features/wall/PhotoWallPage';
 import { errorMessage } from './lib/api';
 
 const ToolboxPage = lazy(() => import('./features/toolbox/ToolboxPage').then(module => ({ default: module.ToolboxPage })));
@@ -100,6 +101,7 @@ export default function App() {
     albumDetail: <AlbumDetailPage key={id} albumId={id} session={session ?? null} />,
     artists: <ArtistListPage />,
     artistDetail: <ArtistDetailPage key={id} artistId={id} session={session ?? null} />,
+    wall: <PhotoWallPage />,
     practice: null,
     songDetail: null,
     auth: <AuthPage onSignIn={handleSignIn} />,

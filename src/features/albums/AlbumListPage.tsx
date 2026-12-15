@@ -4,6 +4,7 @@ import { Button, Input } from '../../components/ui';
 import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
+import { PhotoWallBanner } from '../wall/PhotoWallBanner';
 import { AlbumCards } from './AlbumCards';
 import { QuickPracticeSong } from './QuickPracticeSong';
 import { StylePicker } from './StylePicker';
@@ -134,6 +135,7 @@ export function AlbumListPage({ collectionId, session }: { collectionId: string 
           collection={panel.collection} onClose={closePanel} onSaved={() => setRevision(value => value + 1)} />}
       </Suspense>
     </>}
+    <PhotoWallBanner />
     <div className="catalog-layout">
       <aside className="collection-directory" aria-label="榜单目录">
         <Button className="collection-directory__toggle" variant="secondary" aria-expanded={directoryOpen}
