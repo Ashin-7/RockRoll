@@ -6,6 +6,7 @@ import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
 import { MarkdownView } from './MarkdownView';
 import { NoteEditorModal } from './NoteEditorModal';
+import { NotesTagFilter } from './NotesTagFilter';
 import { deleteListeningNote, listListeningNotes, type ListeningNote } from './notes.service';
 import './NotesPage.css';
 
@@ -140,24 +141,29 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
               aria-label="搜索听后笔记"
             />
             {allTags.length > 0 && (
-              <div className="notes-tags-filter">
+              <NotesTagFilter
+                tags={allTags}
+                totalNotes={notes.length}
+                activeTag={activeTag}
+                onSelectTag={setActiveTag}
+              />
+            )}
+            {(query.trim() || activeTag) && (
+              <div className="notes-filter-status">
+                <span>
+                  筛选命中 <strong>{filteredNotes.length}</strong> / {notes.length} 篇
+                  {activeTag ? ` · #${activeTag}` : ''}
+                </span>
                 <button
                   type="button"
-                  className={!activeTag ? 'notes-tag is-active' : 'notes-tag'}
-                  onClick={() => setActiveTag('')}
+                  className="notes-filter-status__reset"
+                  onClick={() => {
+                    setQuery('');
+                    setActiveTag('');
+                  }}
                 >
-                  全部 ({notes.length})
+                  清除
                 </button>
-                {allTags.map(([tag, count]) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={activeTag === tag ? 'notes-tag is-active' : 'notes-tag'}
-                    onClick={() => setActiveTag(current => current === tag ? '' : tag)}
-                  >
-                    {tag} ({count})
-                  </button>
-                ))}
               </div>
             )}
           </div>
