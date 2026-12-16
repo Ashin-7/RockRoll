@@ -3,7 +3,7 @@ import { defineMigration } from './runner.js';
 const sql = `
 create table if not exists public.listening_notes (
   id uuid primary key default gen_random_uuid(),
-  author_id uuid not null references auth.users (id) on delete cascade,
+  author_id uuid not null references rockroll_auth.users (id) on delete cascade,
   album_id uuid references public.albums (id) on delete set null,
   title text not null check (length(btrim(title)) > 0),
   album_title text,
