@@ -36,50 +36,54 @@ export function registerAdminNotesRoutes(
     throw error;
   }
 
-  app.get<{ Querystring: ListNotesQuery }>(
-    '/api/admin/notes',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      reply.header('cache-control', 'no-store');
-      if (!notes) {
-        return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
-      }
-      try {
-        const q = typeof request.query.q === 'string' ? request.query.q.trim() : '';
-        const tag = typeof request.query.tag === 'string' ? request.query.tag.trim() : '';
-        const albumId = request.query.albumId ? catalogUuid(request.query.albumId, 'albumId') : undefined;
-        const data = await notes.list({
-          q: q || undefined,
-          tag: tag || undefined,
-          albumId,
-        });
-        return { data };
-      } catch (error) {
-        return handleNoteError(error, request, reply);
-      }
-    },
-  );
+  async function listHandler(
+    request: FastifyRequest<{ Querystring: ListNotesQuery }>,
+    reply: FastifyReply,
+  ) {
+    reply.header('cache-control', 'no-store');
+    if (!notes) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    try {
+      const q = typeof request.query.q === 'string' ? request.query.q.trim() : '';
+      const tag = typeof request.query.tag === 'string' ? request.query.tag.trim() : '';
+      const albumId = request.query.albumId ? catalogUuid(request.query.albumId, 'albumId') : undefined;
+      const data = await notes.list({
+        q: q || undefined,
+        tag: tag || undefined,
+        albumId,
+      });
+      return { data };
+    } catch (error) {
+      return handleNoteError(error, request, reply);
+    }
+  }
 
-  app.get<{ Params: NoteParams }>(
-    '/api/admin/notes/:id',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      reply.header('cache-control', 'no-store');
-      if (!notes) {
-        return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+  async function detailHandler(
+    request: FastifyRequest<{ Params: NoteParams }>,
+    reply: FastifyReply,
+  ) {
+    reply.header('cache-control', 'no-store');
+    if (!notes) {
+      return reply.code(503).send(createErrorPayload(request.id, 'DATABASE_UNAVAILABLE', 'Database unavailable'));
+    }
+    try {
+      const id = catalogUuid(request.params.id, 'id');
+      const data = await notes.getById(id);
+      if (!data) {
+        return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Listening note not found'));
       }
-      try {
-        const id = catalogUuid(request.params.id, 'id');
-        const data = await notes.getById(id);
-        if (!data) {
-          return reply.code(404).send(createErrorPayload(request.id, 'NOT_FOUND', 'Listening note not found'));
-        }
-        return { data };
-      } catch (error) {
-        return handleNoteError(error, request, reply);
-      }
-    },
-  );
+      return { data };
+    } catch (error) {
+      return handleNoteError(error, request, reply);
+    }
+  }
+
+  // 公开只读路由（同时保留 /api/admin/notes GET 兼容）
+  app.get<{ Querystring: ListNotesQuery }>('/api/notes', listHandler);
+  app.get<{ Params: NoteParams }>('/api/notes/:id', detailHandler);
+  app.get<{ Querystring: ListNotesQuery }>('/api/admin/notes', listHandler);
+  app.get<{ Params: NoteParams }>('/api/admin/notes/:id', detailHandler);
 
   app.post<{ Body: unknown }>(
     '/api/admin/notes',

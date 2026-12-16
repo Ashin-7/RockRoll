@@ -51,13 +51,20 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-it('restricts listening notes to logged-in admin accounts', () => {
+it('allows anonymous and non-admin users to read notes without write controls', async () => {
+  vi.mocked(notesService.listListeningNotes).mockResolvedValue([sampleNote]);
+
   const { rerender } = render(<NotesPage session={null} noteId={null} />);
-  expect(screen.getByText(/仅站长登录后可见/)).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: '《狂人农场的往事》3CD 深听笔记' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '+ 新建笔记' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument();
 
   rerender(<NotesPage session={userSession} noteId={null} />);
-  expect(screen.getByText(/仅站长可查看和管理/)).toBeInTheDocument();
-  expect(notesService.listListeningNotes).not.toHaveBeenCalled();
+  expect(screen.getByRole('heading', { name: '《狂人农场的往事》3CD 深听笔记' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '+ 新建笔记' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument();
 });
 
 it('renders markdown note content, filters by search, and supports creating a new note', async () => {

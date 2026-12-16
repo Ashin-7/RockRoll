@@ -83,15 +83,14 @@ export function AlbumDetailPage({ albumId, session }: { albumId: string | null; 
               {ranking.reviewNote && <p className="review-text">{ranking.reviewNote}</p>}
             </div>
           </article>)}
-          {adminSession && (
-            <Suspense fallback={null}>
-              <AlbumListeningNotes
-                albumId={album.id}
-                albumTitle={album.title}
-                artistName={album.artistName || ''}
-              />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            <AlbumListeningNotes
+              albumId={album.id}
+              albumTitle={album.title}
+              artistName={album.artistName || ''}
+              isAdmin={Boolean(adminSession)}
+            />
+          </Suspense>
         </section>
         <aside className="album-detail__practice">
           <h2>我的练琴关联</h2>

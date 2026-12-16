@@ -30,7 +30,7 @@ export function AppShell({ route, hash, session, theme, signingOut, onToggleThem
             <a href="#albums" aria-current={route === 'albums' || route === 'albumDetail' ? 'page' : undefined}>榜单</a>
             <a href="#artists" aria-current={route === 'artists' || route === 'artistDetail' ? 'page' : undefined}>艺人</a>
             <a href="#wall" aria-current={route === 'wall' ? 'page' : undefined}>照片墙</a>
-            {session?.role === 'admin' && <a href="#notes" aria-current={route === 'notes' ? 'page' : undefined}>笔记</a>}
+            <a href="#notes" aria-current={route === 'notes' ? 'page' : undefined}>笔记</a>
             {session && <a href="#practice" aria-current={route === 'practice' || route === 'songDetail' ? 'page' : undefined}>练琴房</a>}
           </nav>
           <div className="site-tools">

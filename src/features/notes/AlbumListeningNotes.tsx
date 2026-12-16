@@ -9,24 +9,30 @@ interface AlbumListeningNotesProps {
   albumId: string;
   albumTitle: string;
   artistName: string;
+  isAdmin?: boolean;
 }
 
-export function AlbumListeningNotes({ albumId, albumTitle, artistName }: AlbumListeningNotesProps) {
+export function AlbumListeningNotes({ albumId, albumTitle, artistName, isAdmin = false }: AlbumListeningNotesProps) {
   const [revision, setRevision] = useState(0);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => listListeningNotes({ albumId }), [albumId, revision]);
   const { data: notes, loading, error } = useApiData(load);
 
+  // 非站长在该专辑暂无笔记时不渲染空白区块，避免干扰专辑详情阅读
+  if (!isAdmin && !loading && !error && (!notes || notes.length === 0)) {
+    return null;
+  }
+
   return (
-    <section className="album-notes-section" aria-label="站长听后笔记">
+    <section className="album-notes-section" aria-label="听后笔记">
       <div className="album-notes-section__head">
         <h2>听后笔记</h2>
-        <Button variant="secondary" onClick={() => setCreating(true)}>+ 写听后笔记</Button>
+        {isAdmin && <Button variant="secondary" onClick={() => setCreating(true)}>+ 写听后笔记</Button>}
       </div>
       {loading && <p role="status" className="muted">正在加载听后笔记…</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!loading && notes && notes.length === 0 && (
+      {isAdmin && !loading && notes && notes.length === 0 && (
         <p className="muted">这张专辑还没有听后笔记。</p>
       )}
       {notes && notes.length > 0 && (
@@ -39,7 +45,7 @@ export function AlbumListeningNotes({ albumId, albumTitle, artistName }: AlbumLi
           ))}
         </ul>
       )}
-      {creating && (
+      {isAdmin && creating && (
         <NoteEditorModal
           initialAlbum={{ id: albumId, title: albumTitle, artistName }}
           onClose={() => setCreating(false)}

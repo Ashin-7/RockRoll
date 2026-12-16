@@ -4,8 +4,8 @@ import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCo
 import { errorMessage } from '../../lib/api';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
-import { MarkdownView } from './MarkdownView';
 import { NoteEditorModal } from './NoteEditorModal';
+import { NoteStructuredReader } from './NoteStructuredReader';
 import { NotesTagFilter } from './NotesTagFilter';
 import { deleteListeningNote, listListeningNotes, type ListeningNote } from './notes.service';
 import './NotesPage.css';
@@ -36,8 +36,8 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
   }, [noteId]);
 
   const loadNotes = useCallback(
-    () => (isAdmin ? listListeningNotes() : Promise.resolve([])),
-    [isAdmin, revision],
+    () => listListeningNotes(),
+    [revision],
   );
   const { data: allNotes, loading, error } = useApiData(loadNotes);
 
@@ -94,38 +94,14 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
     }
   }
 
-  if (session === undefined) {
-    return <p role="status">正在确认登录状态…</p>;
-  }
-
-  if (!session) {
-    return (
-      <section className="notes-gate">
-        <h1>听后笔记</h1>
-        <p className="muted">该板块仅站长登录后可见与管理。</p>
-        <a className="ui-btn ui-btn--primary" href="#auth">前往登录</a>
-      </section>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <section className="notes-gate">
-        <h1>听后笔记</h1>
-        <p className="muted">当前账号为普通受邀账号，仅站长可查看和管理私人听后笔记。</p>
-        <a className="ui-btn ui-btn--secondary" href="#albums">返回榜单</a>
-      </section>
-    );
-  }
-
   return (
     <section className="notes-page" aria-label="听后笔记">
       <header className="notes-page__header">
         <div>
           <h1>听后笔记</h1>
-          <p className="muted">私人唱片深听档案 · 共 {notes.length} 篇（仅站长可见）</p>
+          <p className="muted">唱片深听档案 · 共 {notes.length} 篇</p>
         </div>
-        <Button onClick={() => setEditorState({ open: true, note: null })}>+ 新建笔记</Button>
+        {isAdmin && <Button onClick={() => setEditorState({ open: true, note: null })}>+ 新建笔记</Button>}
       </header>
 
       {actionError && <p className="error" role="alert">{actionError}</p>}
@@ -172,7 +148,7 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
 
           {!loading && filteredNotes.length === 0 && (
             <div className="notes-empty">
-              <p className="muted">{notes.length ? '没有匹配的听后笔记。' : '还没有听后笔记，点击右上角写下第一篇吧。'}</p>
+              <p className="muted">{notes.length ? '没有匹配的听后笔记。' : (isAdmin ? '还没有听后笔记，点击右上角写下第一篇吧。' : '暂无听后笔记。')}</p>
             </div>
           )}
 
@@ -219,7 +195,7 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
         <article className="notes-reader" aria-label="笔记正文">
           {!activeNote ? (
             <div className="notes-reader__placeholder">
-              <p className="muted">选择左侧一篇笔记阅读，或点击「+ 新建笔记」记录新的深听感受。</p>
+              <p className="muted">{isAdmin ? '选择左侧一篇笔记阅读，或点击「+ 新建笔记」记录新的深听感受。' : '选择左侧一篇笔记阅读。'}</p>
             </div>
           ) : (
             <>
@@ -270,17 +246,23 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                       ))}
                     </div>
                   )}
-                  <div className="notes-reader__actions">
-                    <Button variant="secondary" onClick={() => setEditorState({ open: true, note: activeNote })}>编辑</Button>
-                    {activeNote.albumId && (
-                      <a className="ui-btn ui-btn--ghost" href={`#album/${encodeURIComponent(activeNote.albumId)}`}>
-                        前往专辑页 ↗
-                      </a>
-                    )}
-                    <Button variant="ghost" disabled={deleting} onClick={() => handleDelete(activeNote)}>
-                      {deleting ? '删除中…' : '删除'}
-                    </Button>
-                  </div>
+                  {(isAdmin || activeNote.albumId) && (
+                    <div className="notes-reader__actions">
+                      {isAdmin && (
+                        <Button variant="secondary" onClick={() => setEditorState({ open: true, note: activeNote })}>编辑</Button>
+                      )}
+                      {activeNote.albumId && (
+                        <a className="ui-btn ui-btn--ghost" href={`#album/${encodeURIComponent(activeNote.albumId)}`}>
+                          前往专辑页 ↗
+                        </a>
+                      )}
+                      {isAdmin && (
+                        <Button variant="ghost" disabled={deleting} onClick={() => handleDelete(activeNote)}>
+                          {deleting ? '删除中…' : '删除'}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </header>
 
@@ -288,13 +270,13 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                 <p className="notes-reader__summary">{activeNote.summary}</p>
               )}
 
-              <MarkdownView content={activeNote.content} />
+              <NoteStructuredReader noteId={activeNote.id} content={activeNote.content} />
             </>
           )}
         </article>
       </div>
 
-      {editorState.open && (
+      {isAdmin && editorState.open && (
         <NoteEditorModal
           note={editorState.note}
           onClose={() => setEditorState({ open: false, note: null })}

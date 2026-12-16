@@ -32,10 +32,11 @@ export interface CatalogAlbumMatch {
   artistName: string;
 }
 
-const endpoint = '/api/admin/notes';
+const publicEndpoint = '/api/notes';
+const adminEndpoint = '/api/admin/notes';
 
 export function listListeningNotes(filters: { q?: string; tag?: string; albumId?: string } = {}): Promise<ListeningNote[]> {
-  return apiGet<ListeningNote[]>(apiQuery(endpoint, {
+  return apiGet<ListeningNote[]>(apiQuery(publicEndpoint, {
     q: filters.q?.trim() || undefined,
     tag: filters.tag?.trim() || undefined,
     albumId: filters.albumId || undefined,
@@ -43,19 +44,19 @@ export function listListeningNotes(filters: { q?: string; tag?: string; albumId?
 }
 
 export function getListeningNote(id: string): Promise<ListeningNote> {
-  return apiGet<ListeningNote>(`${endpoint}/${encodeURIComponent(id)}`);
+  return apiGet<ListeningNote>(`${publicEndpoint}/${encodeURIComponent(id)}`);
 }
 
 export function createListeningNote(payload: ListeningNotePayload): Promise<ListeningNote> {
-  return apiPost<ListeningNote>(endpoint, payload);
+  return apiPost<ListeningNote>(adminEndpoint, payload);
 }
 
 export function updateListeningNote(id: string, payload: Partial<ListeningNotePayload>): Promise<ListeningNote> {
-  return apiPatch<ListeningNote>(`${endpoint}/${encodeURIComponent(id)}`, payload);
+  return apiPatch<ListeningNote>(`${adminEndpoint}/${encodeURIComponent(id)}`, payload);
 }
 
 export function deleteListeningNote(id: string): Promise<void> {
-  return apiDelete(`${endpoint}/${encodeURIComponent(id)}`);
+  return apiDelete(`${adminEndpoint}/${encodeURIComponent(id)}`);
 }
 
 export async function searchCatalogAlbumsForNote(query: string, signal?: AbortSignal): Promise<CatalogAlbumMatch[]> {

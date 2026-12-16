@@ -50,11 +50,27 @@ beforeEach(() => {
 });
 afterEach(() => app?.close());
 
-it('blocks anonymous and non-admin requests on all listening notes routes', async () => {
+it('allows public read for listening notes while blocking anonymous and non-admin writes', async () => {
   fixture('user');
-  expect((await app.inject('/api/admin/notes')).statusCode).toBe(401);
-  expect((await app.inject({ url: '/api/admin/notes', headers })).statusCode).toBe(403);
+  client.query.mockResolvedValue({ rows: [noteRow] });
+
+  const anonList = await app.inject('/api/notes');
+  expect(anonList.statusCode).toBe(200);
+  expect(anonList.json().data).toHaveLength(1);
+
+  const userDetail = await app.inject({ url: `/api/notes/${noteId}`, headers });
+  expect(userDetail.statusCode).toBe(200);
+  expect(userDetail.json().data.id).toBe(noteId);
+
+  client.query.mockReset();
+
+  expect((await app.inject({ method: 'POST', url: '/api/admin/notes', payload: { title: 't', content: 'c' } })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'PATCH', url: `/api/admin/notes/${noteId}`, payload: { title: 't' } })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'DELETE', url: `/api/admin/notes/${noteId}` })).statusCode).toBe(401);
+
   expect((await app.inject({ method: 'POST', url: '/api/admin/notes', headers, payload: { title: 't', content: 'c' } })).statusCode).toBe(403);
+  expect((await app.inject({ method: 'PATCH', url: `/api/admin/notes/${noteId}`, headers, payload: { title: 't' } })).statusCode).toBe(403);
+  expect((await app.inject({ method: 'DELETE', url: `/api/admin/notes/${noteId}`, headers })).statusCode).toBe(403);
   expect(client.query).not.toHaveBeenCalled();
 });
 
