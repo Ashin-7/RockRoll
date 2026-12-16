@@ -15,6 +15,7 @@ import { PhotoWallPage } from './features/wall/PhotoWallPage';
 import { errorMessage } from './lib/api';
 
 const ToolboxPage = lazy(() => import('./features/toolbox/ToolboxPage').then(module => ({ default: module.ToolboxPage })));
+const NotesPage = lazy(() => import('./features/notes/NotesPage').then(module => ({ default: module.NotesPage })));
 
 function initialTheme() {
   try {
@@ -102,6 +103,7 @@ export default function App() {
     artists: <ArtistListPage />,
     artistDetail: <ArtistDetailPage key={id} artistId={id} session={session ?? null} />,
     wall: <PhotoWallPage />,
+    notes: <Suspense fallback={<p role="status">正在加载听后笔记…</p>}><NotesPage session={session} noteId={id} /></Suspense>,
     practice: null,
     songDetail: null,
     auth: <AuthPage onSignIn={handleSignIn} />,

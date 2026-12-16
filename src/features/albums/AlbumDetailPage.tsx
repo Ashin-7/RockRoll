@@ -13,6 +13,7 @@ import { QuickPracticeSong } from './QuickPracticeSong';
 import './AlbumDetailPage.css';
 
 const AdminAlbumEditorModal = lazy(() => import('./AdminAlbumEditorModal').then(m => ({ default: m.AdminAlbumEditorModal })));
+const AlbumListeningNotes = lazy(() => import('../notes/AlbumListeningNotes').then(m => ({ default: m.AlbumListeningNotes })));
 
 const albumTypes = { album: '专辑', ep: 'EP', live: '现场', compilation: '合辑' };
 
@@ -82,6 +83,15 @@ export function AlbumDetailPage({ albumId, session }: { albumId: string | null; 
               {ranking.reviewNote && <p className="review-text">{ranking.reviewNote}</p>}
             </div>
           </article>)}
+          {adminSession && (
+            <Suspense fallback={null}>
+              <AlbumListeningNotes
+                albumId={album.id}
+                albumTitle={album.title}
+                artistName={album.artistName || ''}
+              />
+            </Suspense>
+          )}
         </section>
         <aside className="album-detail__practice">
           <h2>我的练琴关联</h2>

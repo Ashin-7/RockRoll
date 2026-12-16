@@ -25,7 +25,7 @@
 .site-main { max-width: 1600px; margin: auto; padding: clamp(1rem, 2.5vw, 2rem) clamp(.8rem, 3vw, 2rem) 3rem; }
 @media (max-width: 660px) {
   .site-header__inner { flex-wrap: wrap; gap: 0 .75rem; padding-bottom: .5rem; }
-  .site-nav { min-height: 45px; gap: .8rem; }
+  .site-nav { min-height: 45px; gap: .65rem; flex-wrap: wrap; }
   .site-tools { width: 100%; }
   .site-search { flex: 1; width: auto; }
   .site-search__results { left: 0; right: auto; }

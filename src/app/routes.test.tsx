@@ -21,6 +21,9 @@ it('handles detail links, malformed IDs and toolbox', () => {
   expect(getRouteForHash('#artist/artist-id')).toBe('artistDetail');
   expect(getRouteForHash('#artists')).toBe('artists');
   expect(getRouteForHash('#wall')).toBe('wall');
+  expect(getRouteForHash('#notes')).toBe('notes');
+  expect(getRouteForHash('#notes/note-id')).toBe('notes');
+  expect(getRouteId('#notes/note-id')).toBe('note-id');
   expect(getRouteForHash('#toolbox')).toBe('toolbox');
   expect(getRouteId('#archive/%E6%A6%9C')).toBe('榜');
   expect(getRouteId('#archive/%')).toBeNull();
