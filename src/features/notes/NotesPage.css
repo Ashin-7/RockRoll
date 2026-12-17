@@ -48,14 +48,18 @@
 
 .notes-sidebar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .9rem;
   position: sticky;
   top: 68px;
+  min-width: 0;
 }
 
 .notes-sidebar__controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .65rem;
+  min-width: 0;
 }
 
 .notes-reader__tags {
@@ -84,6 +88,7 @@
 
 .notes-tag-bar {
   position: relative;
+  min-width: 0;
 }
 
 .notes-tag-bar__row {
@@ -341,9 +346,11 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .65rem;
   max-height: calc(100dvh - 230px);
   overflow-y: auto;
+  min-width: 0;
 }
 
 .notes-list__item {
@@ -384,11 +391,13 @@
 .notes-list__body strong {
   font-size: .95rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .notes-list__meta {
   font-size: .78rem;
   color: var(--color-fg-muted);
+  overflow-wrap: anywhere;
 }
 
 .notes-list__summary {
@@ -403,8 +412,9 @@
 
 .notes-list__foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: .5rem;
+  gap: .35rem .5rem;
   font-size: .72rem;
   font-family: var(--font-mono);
   color: var(--color-fg-muted);
