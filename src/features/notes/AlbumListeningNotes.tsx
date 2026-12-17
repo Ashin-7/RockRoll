@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Button } from '../../components/ui';
 import { useApiData } from '../../lib/useApiData';
 import { NoteEditorModal } from './NoteEditorModal';
-import { listListeningNotes } from './notes.service';
+import { formatNoteRating, listListeningNotes } from './notes.service';
 import './NotesPage.css';
 
 interface AlbumListeningNotesProps {
@@ -39,7 +39,12 @@ export function AlbumListeningNotes({ albumId, albumTitle, artistName, isAdmin =
         <ul className="album-notes-section__list">
           {notes.map(note => (
             <li key={note.id} className="album-notes-section__card">
-              <a href={`#notes/${encodeURIComponent(note.id)}`}>{note.title}</a>
+              <div className="album-notes-section__title-row">
+                <a href={`#notes/${encodeURIComponent(note.id)}`}>{note.title}</a>
+                {formatNoteRating(note.rating) && (
+                  <span className="notes-rating-badge">{formatNoteRating(note.rating)}</span>
+                )}
+              </div>
               {note.summary && <p className="muted">{note.summary}</p>}
             </li>
           ))}

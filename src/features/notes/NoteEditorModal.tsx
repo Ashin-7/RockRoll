@@ -40,6 +40,9 @@ export function NoteEditorModal({ note, initialAlbum, onClose, onSaved }: NoteEd
   const [artistName, setArtistName] = useState(note?.artistName ?? initialAlbum?.artistName ?? '');
   const [summary, setSummary] = useState(note?.summary ?? '');
   const [tagsText, setTagsText] = useState((note?.tags ?? []).join('，'));
+  const [ratingText, setRatingText] = useState(
+    typeof note?.rating === 'number' && Number.isFinite(note.rating) ? note.rating.toFixed(1) : '',
+  );
   const [content, setContent] = useState(note?.content ?? '');
   const [tab, setTab] = useState<'write' | 'preview'>('write');
 
@@ -115,6 +118,18 @@ export function NoteEditorModal({ note, initialAlbum, onClose, onSaved }: NoteEd
       return;
     }
 
+    let parsedRating: number | null = null;
+    const trimmedRating = ratingText.trim();
+    if (trimmedRating) {
+      const value = Number(trimmedRating);
+      const rounded = Math.round(value * 10) / 10;
+      if (!Number.isFinite(value) || value < 0 || value > 10 || Math.abs(value - rounded) > 1e-6) {
+        setError('评分需在 0.0–10.0 之间，且最多保留一位小数。');
+        return;
+      }
+      parsedRating = rounded;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -126,6 +141,7 @@ export function NoteEditorModal({ note, initialAlbum, onClose, onSaved }: NoteEd
         summary: summary.trim() || null,
         content: cleanContent,
         tags: parseTagsInput(tagsText),
+        rating: parsedRating,
       };
       const saved = note
         ? await updateListeningNote(note.id, payload)
@@ -204,6 +220,19 @@ export function NoteEditorModal({ note, initialAlbum, onClose, onSaved }: NoteEd
               <Input value={tagsText} onChange={e => setTagsText(e.target.value)} placeholder="前卫摇滚，爵士融合，3CD" />
             </Field>
           </div>
+
+          <Field label="评分（满分 10 分，可留空，支持一位小数，如 8.7）">
+            <Input
+              type="number"
+              min="0"
+              max="10"
+              step="0.1"
+              inputMode="decimal"
+              value={ratingText}
+              onChange={e => setRatingText(e.target.value)}
+              placeholder="例如：9.2"
+            />
+          </Field>
 
           <div className="note-modal__editor">
             <div className="note-modal__tabs">

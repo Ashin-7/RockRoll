@@ -43,6 +43,7 @@ const sampleNote: notesService.ListeningNote = {
   summary: '野心大到吓人的 3CD 百科全书式巨构',
   content: '## 核心听感\n\n> 既同生，已共死\n\n- **绝对真空**：铜管齐奏\n- `Po Chi Lam`：岭南拼贴英伦',
   tags: ['3CD', '前卫摇滚'],
+  rating: 8.8,
   createdAt: '2026-12-16T06:00:00.000Z',
   updatedAt: '2026-12-16T06:30:00.000Z',
 };

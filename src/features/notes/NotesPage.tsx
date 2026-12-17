@@ -7,7 +7,7 @@ import type { AuthSession } from '../auth/auth.service';
 import { NoteEditorModal } from './NoteEditorModal';
 import { NoteStructuredReader } from './NoteStructuredReader';
 import { NotesTagFilter } from './NotesTagFilter';
-import { deleteListeningNote, listListeningNotes, type ListeningNote } from './notes.service';
+import { deleteListeningNote, formatNoteRating, listListeningNotes, type ListeningNote } from './notes.service';
 import './NotesPage.css';
 
 interface NotesPageProps {
@@ -25,6 +25,7 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
   const isAdmin = session?.role === 'admin';
   const [query, setQuery] = useState('');
   const [activeTag, setActiveTag] = useState('');
+  const [sortMode, setSortMode] = useState<'updated' | 'rating'>('updated');
   const [selectedId, setSelectedId] = useState<string | null>(noteId);
   const [revision, setRevision] = useState(0);
   const [editorState, setEditorState] = useState<{ open: boolean; note: ListeningNote | null }>({ open: false, note: null });
@@ -55,7 +56,7 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
 
   const filteredNotes = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    return notes.filter(item => {
+    const matched = notes.filter(item => {
       if (activeTag && !item.tags.includes(activeTag)) return false;
       if (!keyword) return true;
       const haystack = [
@@ -68,7 +69,16 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
       ].filter(Boolean).join(' ').toLowerCase();
       return haystack.includes(keyword);
     });
-  }, [notes, query, activeTag]);
+    if (sortMode === 'rating') {
+      return [...matched].sort((a, b) => {
+        const ra = a.rating ?? -1;
+        const rb = b.rating ?? -1;
+        if (rb !== ra) return rb - ra;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+    }
+    return matched;
+  }, [notes, query, activeTag, sortMode]);
 
   const activeNote = useMemo(() => {
     if (!filteredNotes.length) return null;
@@ -110,12 +120,30 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
       <div className="notes-layout">
         <aside className="notes-sidebar" aria-label="笔记列表">
           <div className="notes-sidebar__controls">
-            <Input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="搜索标题、专辑、艺人或正文…"
-              aria-label="搜索听后笔记"
-            />
+            <div className="notes-search-row">
+              <Input
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="搜索标题、专辑、艺人或正文…"
+                aria-label="搜索听后笔记"
+              />
+              <div className="notes-sort" role="group" aria-label="排序方式">
+                <button
+                  type="button"
+                  className={sortMode === 'updated' ? 'notes-sort__btn is-active' : 'notes-sort__btn'}
+                  onClick={() => setSortMode('updated')}
+                >
+                  最新
+                </button>
+                <button
+                  type="button"
+                  className={sortMode === 'rating' ? 'notes-sort__btn is-active' : 'notes-sort__btn'}
+                  onClick={() => setSortMode('rating')}
+                >
+                  评分
+                </button>
+              </div>
+            </div>
             {allTags.length > 0 && (
               <NotesTagFilter
                 tags={allTags}
@@ -173,7 +201,14 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                       </div>
                     )}
                     <div className="notes-list__body">
-                      <strong>{item.title}</strong>
+                      <div className="notes-list__title-row">
+                        <strong>{item.title}</strong>
+                        {formatNoteRating(item.rating) && (
+                          <span className="notes-rating-badge" aria-label={`评分 ${formatNoteRating(item.rating)}`}>
+                            {formatNoteRating(item.rating)}
+                          </span>
+                        )}
+                      </div>
                       {(item.albumTitle || item.artistName) && (
                         <span className="notes-list__meta">
                           {[item.albumTitle, item.artistName].filter(Boolean).join(' · ')}
@@ -206,7 +241,15 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                   </a>
                 )}
                 <div className="notes-reader__info">
-                  <h2>{activeNote.title}</h2>
+                  <div className="notes-reader__title-row">
+                    <h2>{activeNote.title}</h2>
+                    {typeof activeNote.rating === 'number' && Number.isFinite(activeNote.rating) && (
+                      <div className="notes-reader__rating" aria-label={`评分 ${activeNote.rating.toFixed(1)}/10`}>
+                        <span className="notes-reader__rating-value">{activeNote.rating.toFixed(1)}</span>
+                        <span className="notes-reader__rating-scale">/ 10</span>
+                      </div>
+                    )}
+                  </div>
                   {(activeNote.albumTitle || activeNote.artistName) && (
                     <p className="notes-reader__album">
                       {activeNote.albumId ? (

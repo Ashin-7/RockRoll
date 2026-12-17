@@ -12,6 +12,7 @@ export interface ListeningNote {
   summary: string | null;
   content: string;
   tags: string[];
+  rating: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -24,6 +25,12 @@ export interface ListeningNotePayload {
   summary: string | null;
   content: string;
   tags: string[];
+  rating: number | null;
+}
+
+export function formatNoteRating(rating: number | null | undefined): string | null {
+  if (typeof rating !== 'number' || !Number.isFinite(rating)) return null;
+  return `${rating.toFixed(1)}/10`;
 }
 
 export interface CatalogAlbumMatch {

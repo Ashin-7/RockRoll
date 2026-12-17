@@ -16,6 +16,7 @@ export interface ListeningNoteRecord {
   summary: string | null;
   content: string;
   tags: string[];
+  rating: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,6 +29,7 @@ export interface ListeningNoteInput {
   summary?: string | null;
   content?: string;
   tags?: string[];
+  rating?: number | null;
 }
 
 interface ListeningNoteRow {
@@ -44,6 +46,7 @@ interface ListeningNoteRow {
   summary: string | null;
   content: string;
   tags: string[] | null;
+  rating: string | number | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -63,6 +66,7 @@ const NOTE_SELECT = `
     n.summary,
     n.content,
     n.tags,
+    n.rating,
     n.created_at,
     n.updated_at
   from public.listening_notes n
@@ -87,6 +91,7 @@ function mapNoteRow(row: ListeningNoteRow): ListeningNoteRecord {
     summary: row.summary,
     content: row.content,
     tags: Array.isArray(row.tags) ? row.tags : [],
+    rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
     createdAt: toIsoString(row.created_at),
     updatedAt: toIsoString(row.updated_at),
   };
@@ -144,6 +149,24 @@ function readTags(body: Record<string, unknown>): string[] | undefined {
   return unique;
 }
 
+function readOptionalRating(body: Record<string, unknown>): number | null | undefined {
+  if (!('rating' in body)) return undefined;
+  const raw = body.rating;
+  if (raw === null || raw === '') return null;
+  const parsed = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw.trim()) : Number.NaN);
+  if (!Number.isFinite(parsed)) {
+    throw new InvalidCatalogInput('rating must be a number between 0 and 10');
+  }
+  if (parsed < 0 || parsed > 10) {
+    throw new InvalidCatalogInput('rating must be between 0 and 10');
+  }
+  const rounded = Math.round(parsed * 10) / 10;
+  if (Math.abs(parsed - rounded) > 1e-6) {
+    throw new InvalidCatalogInput('rating must have at most 1 decimal place');
+  }
+  return rounded;
+}
+
 export function readListeningNoteBody(body: unknown, isCreate: boolean): ListeningNoteInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new InvalidCatalogInput('Request body must be a JSON object');
@@ -175,6 +198,9 @@ export function readListeningNoteBody(body: unknown, isCreate: boolean): Listeni
 
   const tags = readTags(record);
   if (tags !== undefined) input.tags = tags;
+
+  const rating = readOptionalRating(record);
+  if (rating !== undefined) input.rating = rating;
 
   if (!isCreate && Object.keys(input).length === 0) {
     throw new InvalidCatalogInput('At least one field must be provided');
@@ -250,8 +276,8 @@ export function adminNotesQueries(database: DatabaseConnection) {
         await ensureAlbumExists(client, input.albumId);
         const { rows } = await client.query<{ id: string }>(
           `insert into public.listening_notes (
-             author_id, album_id, title, album_title, artist_name, summary, content, tags
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8)
+             author_id, album_id, title, album_title, artist_name, summary, content, tags, rating
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            returning id`,
           [
             authorId,
@@ -262,6 +288,7 @@ export function adminNotesQueries(database: DatabaseConnection) {
             input.summary ?? null,
             input.content,
             input.tags ?? [],
+            input.rating ?? null,
           ],
         );
         const created = await readById(client, rows[0].id);
@@ -284,6 +311,7 @@ export function adminNotesQueries(database: DatabaseConnection) {
         if ('summary' in input) entries.push(['summary', input.summary ?? null]);
         if ('content' in input) entries.push(['content', input.content]);
         if ('tags' in input) entries.push(['tags', input.tags ?? []]);
+        if ('rating' in input) entries.push(['rating', input.rating ?? null]);
 
         for (const [column, value] of entries) {
           params.push(value);
