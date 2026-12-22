@@ -6,8 +6,8 @@
 .practice-desk.is-focus {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  padding: 0.75rem 1rem;
+  z-index: 200;
+  padding: 0.5rem 0.75rem;
   background: var(--color-bg);
   grid-template-rows: minmax(0, 1fr);
 }
@@ -17,6 +17,23 @@
   display: none;
 }
 
+.practice-desk.is-focus.has-rail .practice-desk__rail {
+  display: grid;
+  position: fixed;
+  top: 3.6rem;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  width: min(350px, calc(100vw - 1.8rem));
+  z-index: 210;
+  overflow-y: auto;
+  align-content: start;
+  padding: 0.65rem;
+  border-radius: 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+
 .practice-desk.is-focus .practice-desk__body {
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
@@ -24,11 +41,17 @@
 
 .practice-desk.is-focus .desk-sheet {
   height: 100%;
+  min-height: 0;
+}
+
+.practice-desk.is-focus .desk-sheet__stage {
+  height: 100%;
 }
 
 .practice-desk.is-focus .desk-sheet__frame,
 .practice-desk.is-focus .desk-sheet__image-wrap {
   height: 100%;
+  min-height: 0;
   max-height: none;
 }
 

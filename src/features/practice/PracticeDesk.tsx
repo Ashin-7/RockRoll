@@ -44,6 +44,8 @@ export function PracticeDesk() {
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [railTab, setRailTab] = useState<'metronome' | 'audio'>('metronome');
   const [focused, setFocused] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [metronomeToggleSignal, setMetronomeToggleSignal] = useState(0);
   const deskRef = useRef<HTMLDivElement | null>(null);
 
   const songsState = useApiData(listSongs);
@@ -85,13 +87,26 @@ export function PracticeDesk() {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
       setFocused(false);
+      setRailOpen(false);
       return;
     }
     setFocused(value => {
-      if (!value && element?.requestFullscreen) void element.requestFullscreen().catch(() => undefined);
+      if (!value) {
+        setRailOpen(false);
+        if (element?.requestFullscreen) void element.requestFullscreen().catch(() => undefined);
+      } else {
+        setRailOpen(false);
+      }
       return !value;
     });
   }, []);
+
+  useEffect(() => {
+    if (!focused) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [focused]);
 
   useEffect(() => {
     const onFullscreenChange = () => { if (!document.fullscreenElement) setFocused(false); };
@@ -153,7 +168,7 @@ export function PracticeDesk() {
   }
 
   return (
-    <div ref={deskRef} className={'practice-desk' + (focused ? ' is-focus' : '')}>
+    <div ref={deskRef} className={'practice-desk' + (focused ? ' is-focus' : '') + (focused && railOpen ? ' has-rail' : '')}>
       <header className="practice-desk__top">
         <div className="practice-desk__song">
           <select className="ui-select" aria-label="选择练琴曲目" value={songId} onChange={event => selectSong(event.target.value)}>
@@ -187,6 +202,9 @@ export function PracticeDesk() {
           }}
           onOpenLocal={openLocalFile} onUpload={file => void handleUploadSheet(file)} uploading={uploading}
           focused={focused} onToggleFocus={toggleFocus}
+          bpm={prefs.metronome.bpm} metronomeRunning={metronomeRunning}
+          onToggleMetronome={() => setMetronomeToggleSignal(value => value + 1)}
+          railOpen={railOpen} onToggleRail={() => setRailOpen(value => !value)}
         />
 
         <aside className="practice-desk__rail" aria-label="练琴工具">
@@ -205,6 +223,7 @@ export function PracticeDesk() {
 
           <div className={railTab === 'metronome' ? '' : 'is-hidden'}>
             <MetronomePanel settings={prefs.metronome} onChange={patchMetronome} targetBpm={selectedSong?.bpm}
+              toggleSignal={metronomeToggleSignal}
               onRunningChange={running => { setMetronomeRunning(running); if (running) setTimerRunning(true); }} />
           </div>
           <div className={railTab === 'audio' ? '' : 'is-hidden'}>

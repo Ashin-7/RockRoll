@@ -13,7 +13,8 @@ export function detectSheetKind(file: { mimeType?: string | null; mediaType?: st
 }
 
 export function SheetViewer({
-  sheetFiles, linkedIds, activeFile, localSheet, onSelectFile, onOpenLocal, onUpload, uploading, focused, onToggleFocus,
+  sheetFiles, linkedIds, activeFile, localSheet, onSelectFile, onOpenLocal, onUpload, uploading,
+  focused, onToggleFocus, bpm, metronomeRunning, onToggleMetronome, railOpen, onToggleRail,
 }: {
   sheetFiles: MediaAssetSummary[];
   linkedIds: Set<string>;
@@ -25,6 +26,11 @@ export function SheetViewer({
   uploading: boolean;
   focused: boolean;
   onToggleFocus: () => void;
+  bpm: number;
+  metronomeRunning: boolean;
+  onToggleMetronome: () => void;
+  railOpen: boolean;
+  onToggleRail: () => void;
 }) {
   // null 表示适应宽度，看谱时最常用。
   const [zoom, setZoom] = useState<number | null>(null);
@@ -90,9 +96,20 @@ export function SheetViewer({
           {activeFile && !localSheet && (
             <a className="ui-button ui-button--ghost" href={fileContentUrl(activeFile.id)} target="_blank" rel="noreferrer">新窗口 ↗</a>
           )}
+          {focused && (
+            <>
+              <button type="button" className={'ui-button ' + (metronomeRunning ? 'ui-button--primary' : 'ui-button--secondary')}
+                onClick={onToggleMetronome} title="快捷键 Space">
+                {metronomeRunning ? `■ 停 ${bpm}` : `▶ 拍 ${bpm}`}
+              </button>
+              <button type="button" className="ui-button ui-button--secondary" aria-pressed={railOpen} onClick={onToggleRail}>
+                {railOpen ? '收起工具' : '工具抽屉'}
+              </button>
+            </>
+          )}
           <button type="button" className="ui-button ui-button--secondary" aria-pressed={focused} onClick={onToggleFocus}
             title="快捷键 F">
-            {focused ? '退出专注' : '专注模式'}
+            {focused ? '退出全屏' : '全屏'}
           </button>
         </div>
       </div>

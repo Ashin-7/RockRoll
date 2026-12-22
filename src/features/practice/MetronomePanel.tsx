@@ -23,11 +23,12 @@ function toInt(value: string, fallback: number, min: number, max: number): numbe
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
-export function MetronomePanel({ settings, onChange, targetBpm, onRunningChange }: {
+export function MetronomePanel({ settings, onChange, targetBpm, onRunningChange, toggleSignal = 0 }: {
   settings: MetronomeSettings;
   onChange: (patch: Partial<MetronomeSettings>) => void;
   targetBpm?: number | null;
   onRunningChange?: (running: boolean) => void;
+  toggleSignal?: number;
 }) {
   const { bpm, signature, subdivision, accents, countIn } = settings;
   const [running, setRunning] = useState(false);
@@ -44,6 +45,7 @@ export function MetronomePanel({ settings, onChange, targetBpm, onRunningChange 
   const runningRef = useRef(false);
   const tapsRef = useRef<number[]>([]);
   const barsRef = useRef(0);
+  const lastToggleSignal = useRef(toggleSignal);
   const latest = useRef({ settings, trainer, onChange });
   latest.current = { settings, trainer, onChange };
 
@@ -69,6 +71,11 @@ export function MetronomePanel({ settings, onChange, targetBpm, onRunningChange 
   useEffect(() => { engineRef.current?.setSubdivision(subdivision); }, [subdivision]);
   useEffect(() => { engineRef.current?.setAccents(accents); }, [accents]);
   useEffect(() => { engineRef.current?.setVolume(volume); }, [volume]);
+  useEffect(() => {
+    if (toggleSignal === lastToggleSignal.current) return;
+    lastToggleSignal.current = toggleSignal;
+    toggleRunning();
+  });
 
   function setRunningState(next: boolean) {
     runningRef.current = next;

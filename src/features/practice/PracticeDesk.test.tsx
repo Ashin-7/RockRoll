@@ -115,9 +115,11 @@ describe('PracticeDesk', () => {
     await user.click(screen.getByRole('button', { name: '0.75x' }));
     expect(screen.getByRole('button', { name: '0.75x' })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: '专注模式' }));
-    expect(screen.getByRole('button', { name: '退出专注' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: '退出专注' }));
+    await user.click(screen.getByRole('button', { name: '全屏' }));
+    expect(screen.getByRole('button', { name: '退出全屏' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: '工具抽屉' }));
+    expect(screen.getByRole('button', { name: '收起工具' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: '退出全屏' }));
 
     // 填写备注并保存练习记录
     await user.type(screen.getByLabelText('卡点或备注'), '前奏指法换把');
