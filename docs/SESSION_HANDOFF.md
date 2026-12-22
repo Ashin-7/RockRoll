@@ -1,29 +1,30 @@
 # RockRoll 会话交接
 
-更新于 2026-12-11
+更新于 2026-12-22
 
 ## 本轮完成内容
 
-- **Batch 9 + Batch 10 已上线**：提交推送 `6da4394` 至 `origin/main` 并滚动部署香港 ECS `47.86.226.151`，容器健康运行。
-- **Batch 8 ECS 封面缓存实测**：同一公开封面 `MISS 1,679 ms -> HIT 5 ms -> 304 HIT`；50 张预热 `{"hit":25,"cached":0,"failed":25}`，`/app/data/files/covers` 占用 `320.7 MB`。
-- **Batch 11A 站长全库资料体检与批量补齐（Codex `gpt-6.2-sol` + `medium`，工作区待提交）**：
-  - 后端新增 `server/src/admin-audit.ts`，在 `admin-curation-routes.ts` 注册 `GET /api/admin/curation/audit-albums`（`requireAdmin`，支持 `missing=cover|styles|year`、`q`、`offset`、`limit`，单次参数化 SQL 返回全库三类计数 `counts`、筛选总数 `total` 与分页 `items`）。
-  - 前端在 `AlbumListPage.tsx` 顶部站长区新增「全库体检」按钮与 `AdminCatalogAuditModal.tsx`，支持三维度切换计数、关键词筛选、分页、缺封面批量搜图/勾选保存、以及缺曲风/缺年份行内校验保存；保存后清理缓存并刷新榜单。
+- **练琴工作台现代化重构（纯前端、零新增依赖，工作区未提交）**：
+  - **工作台布局与专注模式**：`PracticeDesk` 改为左侧大看谱区 + 右侧固定工具栏（`节拍器` / `伴奏` Segmented Tab 切换且切 Tab 不卸载音频/节拍引擎，带运行态指示点）+ 顶部曲目与独立计时记录条；支持 `F` 专注看谱全屏与 `Esc` 退出。
+  - **节拍器引擎与交互升级**：`metronome.ts` + `MetronomePanel.tsx` 支持 `2/4`–`12/8` 拍号、`♩/♪♪/三连/十六分` 细分、点击圆点循环切换重音/普通/静音、一小节预备拍、渐进提速（起始→目标按小节递增）、点击 BPM 数字直接输入、`±1/±5` 步进、敲击测速视觉脉冲及 `Space` / `←` `→`（`Shift` ±5）快捷键。
+  - **伴奏播放器**：`AudioPlayer.tsx` 新增自定义进度条、A-B 循环区间高亮、一键回 A 重听、不变调变速（`0.5x–1.25x` + 常用档位）、`±5s` 跳转及 `K` / `[` `]` 快捷键。
+  - **看谱区与独立计时**：`SheetViewer.tsx` 默认适应宽度缩放并支持直接拖入本地 PDF/图片打开；`SessionBar.tsx` 独立计时（开节拍器或播放伴奏自动联动启动）并一键保存练琴记录。
+  - **按曲目记忆**：`deskPrefs.ts` 使用 `localStorage` 为每首歌记住 BPM、拍号、细分、重音、预备拍、上次曲谱/音频与 A-B 循环。
 
 ## 修改文件（工作区未提交）
 
-- 后端：`server/src/admin-audit.ts`、`server/src/admin-curation-routes.ts`、`server/test/admin-audit.test.ts`
-- 前端：`src/features/albums/{AdminCatalogAuditModal.tsx,AdminCatalogAuditModal.test.tsx,AlbumListPage.tsx,admin-curation.service.ts,AdminCuration.css}`
-- 文档：`docs/{PROJECT_STATUS,NEXT_TASKS,SESSION_HANDOFF}.md`
+- 新增：`src/features/practice/{deskPrefs.ts,AudioPlayer.tsx,SheetViewer.tsx,SessionBar.tsx}`
+- 修改：`src/features/practice/{metronome.ts,MetronomePanel.tsx,PracticeDesk.tsx,PracticeDesk.css,PracticeDesk.test.tsx}`
+- 文档：`docs/{PROJECT_STATUS,SESSION_HANDOFF}.md`
 
 ## 验证命令与结果（Node v20.20.2）
 
-- `npx vitest run server/test/admin-audit.test.ts server/test/admin-curation.test.ts src/features/albums --maxWorkers=2`：**10 passed (144 tests)**。
-- `npm run server:build && npm run build`：**0 错误**，前端主包 `349.72 kB`（gzip `108.15 kB`）。
+- `npx vitest run src/features/practice --maxWorkers=2`：**4 passed (9 tests)**。
+- `npm run build`（`tsc -b && vite build`）：**0 错误**。
 
 ## 未完成事项
 
-- 经用户确认后提交推送 Batch 11A 并部署香港 ECS（或继续开发 Batch 11C 重复艺人/专辑安全合并后再一并部署）。
+- 用户实机浏览器验收（桌面端浅/深双主题 + 移动端窄屏）后，按需微调细节并提交部署。
 
 ## 下一轮推荐提示词
 

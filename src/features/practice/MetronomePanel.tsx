@@ -1,102 +1,117 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Input } from '../../components/ui';
-import { errorMessage } from '../../lib/api';
+import { Button } from '../../components/ui';
 import {
-  beatsPerBar, clampBpm, computeTapBpm, createMetronomeEngine, MAX_BPM, MIN_BPM,
-  type MetronomeEngine, type TimeSignature,
+  beatsPerBar, clampBpm, computeTapBpm, createMetronomeEngine, cycleAccent, defaultAccents,
+  MAX_BPM, MIN_BPM, nextTrainerBpm, SUBDIVISIONS, TIME_SIGNATURES,
+  type AccentLevel, type MetronomeEngine, type Subdivision,
 } from './metronome';
-import { createPracticeSession } from './practice.service';
+import { isTypingTarget, type MetronomeSettings } from './deskPrefs';
 
-const signatures: TimeSignature[] = ['4/4', '3/4', '2/4', '6/8'];
 const tempoRatios = [
   { label: '60%', ratio: 0.6 },
   { label: '75%', ratio: 0.75 },
   { label: '90%', ratio: 0.9 },
   { label: '原速', ratio: 1 },
 ];
+const subdivisionLabels: Record<Subdivision, string> = { 1: '♩', 2: '♪♪', 3: '三连', 4: '十六分' };
+const accentNames: Record<AccentLevel, string> = { 0: '静音', 1: '普通', 2: '重音' };
 
-function formatElapsed(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+interface TrainerConfig { enabled: boolean; startBpm: number; targetBpm: number; step: number; everyBars: number }
+
+function toInt(value: string, fallback: number, min: number, max: number): number {
+  const parsed = Math.round(Number(value));
+  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
-export function MetronomePanel({ songId, songTitle, targetBpm, onSessionSaved }: {
-  songId?: string;
-  songTitle?: string;
+export function MetronomePanel({ settings, onChange, targetBpm, onRunningChange }: {
+  settings: MetronomeSettings;
+  onChange: (patch: Partial<MetronomeSettings>) => void;
   targetBpm?: number | null;
-  onSessionSaved?: () => void;
+  onRunningChange?: (running: boolean) => void;
 }) {
-  const [bpm, setBpm] = useState(() => clampBpm(targetBpm ?? 90));
-  const [signature, setSignature] = useState<TimeSignature>('4/4');
-  const [volume, setVolume] = useState(0.7);
+  const { bpm, signature, subdivision, accents, countIn } = settings;
   const [running, setRunning] = useState(false);
   const [activeBeat, setActiveBeat] = useState(-1);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  const [countingIn, setCountingIn] = useState(false);
+  const [volume, setVolume] = useState(0.7);
+  const [trainer, setTrainer] = useState<TrainerConfig>({
+    enabled: false, startBpm: clampBpm(bpm * 0.75), targetBpm: bpm, step: 5, everyBars: 4,
+  });
+  const [bpmDraft, setBpmDraft] = useState<string | null>(null);
+  const [tapPulse, setTapPulse] = useState(false);
+  const [barsDone, setBarsDone] = useState(0);
   const engineRef = useRef<MetronomeEngine | null>(null);
+  const runningRef = useRef(false);
   const tapsRef = useRef<number[]>([]);
+  const barsRef = useRef(0);
+  const latest = useRef({ settings, trainer, onChange });
+  latest.current = { settings, trainer, onChange };
 
   useEffect(() => {
     const engine = createMetronomeEngine({
-      initialBpm: bpm,
-      initialSignature: signature,
-      initialVolume: volume,
-      onBeat: (beat) => setActiveBeat(beat),
+      initialBpm: bpm, initialSignature: signature, initialSubdivision: subdivision,
+      initialAccents: accents, initialVolume: volume,
+      onBeat: (beat, info) => { setActiveBeat(beat); setCountingIn(info.countIn); },
+      onBar: () => {
+        barsRef.current += 1;
+        setBarsDone(barsRef.current);
+        const { trainer: t, settings: s, onChange: change } = latest.current;
+        if (t.enabled && barsRef.current % t.everyBars === 0) change({ bpm: nextTrainerBpm(s.bpm, t.step, t.targetBpm) });
+      },
     });
     engineRef.current = engine;
-    return () => {
-      engine.dispose();
-      engineRef.current = null;
-    };
+    return () => { engine.dispose(); engineRef.current = null; };
+    // 引擎只创建一次，后续参数通过下方 effect 同步。
   }, []);
-
-  useEffect(() => {
-    if (targetBpm && targetBpm >= MIN_BPM && targetBpm <= MAX_BPM) {
-      setBpm(clampBpm(targetBpm));
-    }
-  }, [songId, targetBpm]);
 
   useEffect(() => { engineRef.current?.setBpm(bpm); }, [bpm]);
   useEffect(() => { engineRef.current?.setTimeSignature(signature); }, [signature]);
+  useEffect(() => { engineRef.current?.setSubdivision(subdivision); }, [subdivision]);
+  useEffect(() => { engineRef.current?.setAccents(accents); }, [accents]);
   useEffect(() => { engineRef.current?.setVolume(volume); }, [volume]);
 
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => setElapsedSeconds(value => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
+  function setRunningState(next: boolean) {
+    runningRef.current = next;
+    setRunning(next);
+    onRunningChange?.(next);
+  }
+
+  function toggleRunning() {
+    const engine = engineRef.current;
+    if (runningRef.current) {
+      engine?.stop();
+      setActiveBeat(-1);
+      setCountingIn(false);
+      setRunningState(false);
+      return;
+    }
+    barsRef.current = 0;
+    setBarsDone(0);
+    if (trainer.enabled) {
+      onChange({ bpm: trainer.startBpm });
+      engine?.setBpm(trainer.startBpm);
+    }
+    engine?.start({ countInBars: countIn ? 1 : 0 });
+    setRunningState(true);
+  }
+
+  const nudge = (delta: number) => onChange({ bpm: clampBpm(latest.current.settings.bpm + delta) });
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space') return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
+      if (isTypingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.code === 'Space') {
+        event.preventDefault();
+        toggleRunning();
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const step = event.shiftKey ? 5 : 1;
+        nudge(event.key === 'ArrowRight' ? step : -step);
       }
-      event.preventDefault();
-      toggleRunning();
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
-
-  function toggleRunning() {
-    setRunning(current => {
-      if (current) {
-        engineRef.current?.stop();
-        setActiveBeat(-1);
-        return false;
-      }
-      setNotice('');
-      setError('');
-      engineRef.current?.start();
-      return true;
-    });
-  }
 
   function handleTap() {
     const now = Date.now();
@@ -104,114 +119,153 @@ export function MetronomePanel({ songId, songTitle, targetBpm, onSessionSaved }:
     if (list.length && now - list[list.length - 1] > 2_500) list.length = 0;
     list.push(now);
     const measured = computeTapBpm(list);
-    if (measured !== null) setBpm(measured);
+    if (measured !== null) onChange({ bpm: measured });
+    setTapPulse(true);
+    window.setTimeout(() => setTapPulse(false), 140);
   }
 
-  async function saveSession() {
-    if (saving) return;
-    if (running) {
-      engineRef.current?.stop();
-      setRunning(false);
-      setActiveBeat(-1);
-    }
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      const durationMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
-      await createPracticeSession({
-        songId: songId || null,
-        durationMinutes,
-        bpm,
-        focusArea: songTitle ? `跟拍练习 · ${songTitle}` : '节拍器练习',
-        reflection: note.trim(),
-      });
-      setElapsedSeconds(0);
-      setNote('');
-      setNotice(`已记录 ${durationMinutes} 分钟（${bpm} BPM）。`);
-      onSessionSaved?.();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setSaving(false);
-    }
+  function commitBpmDraft() {
+    if (bpmDraft === null) return;
+    const parsed = Number(bpmDraft.trim());
+    if (Number.isFinite(parsed) && parsed > 0) onChange({ bpm: clampBpm(parsed) });
+    setBpmDraft(null);
+  }
+
+  function toggleAccent(index: number) {
+    const next = accents.slice();
+    next[index] = cycleAccent(next[index] ?? 1);
+    onChange({ accents: next });
+  }
+
+  function updateTrainer(patch: Partial<TrainerConfig>) {
+    setTrainer(current => ({ ...current, ...patch }));
   }
 
   const totalBeats = beatsPerBar(signature);
+  const hasTarget = !!targetBpm && targetBpm >= MIN_BPM && targetBpm <= MAX_BPM;
 
   return (
-    <section className="metronome-panel" aria-label="节拍器与计时">
-      <div className="metronome-panel__top">
-        <div className="metronome-panel__bpm">
-          <strong>{bpm}</strong>
-          <span>BPM</span>
+    <section className="desk-card metronome" aria-label="节拍器">
+      <header className="desk-card__head">
+        <h2>节拍器</h2>
+        <span className="desk-card__meta">
+          {running && countingIn ? '预备拍…' : running && trainer.enabled ? `已练 ${barsDone} 小节` : `${signature} · ${subdivisionLabels[subdivision]}`}
+        </span>
+      </header>
+
+      <div className="metronome__display">
+        <div className="metronome__steps">
+          <button type="button" className="metronome__step" aria-label="减慢 5 BPM" onClick={() => nudge(-5)}>−5</button>
+          <button type="button" className="metronome__step" aria-label="减慢 1 BPM" onClick={() => nudge(-1)}>−1</button>
         </div>
-        <div className="metronome-beats" aria-label="节拍指示">
-          {Array.from({ length: totalBeats }, (_, index) => (
-            <span key={index} className={
-              'metronome-beat'
-              + (index === 0 ? ' is-accent' : '')
-              + (running && activeBeat === index ? ' is-active' : '')
-            } />
+        <div className={'metronome__bpm' + (running ? ' is-running' : '')}>
+          {bpmDraft !== null ? (
+            <input className="metronome__bpm-input" type="number" aria-label="输入 BPM" min={MIN_BPM} max={MAX_BPM}
+              autoFocus value={bpmDraft}
+              onChange={event => setBpmDraft(event.target.value)}
+              onBlur={commitBpmDraft}
+              onKeyDown={event => {
+                if (event.key === 'Enter') commitBpmDraft();
+                else if (event.key === 'Escape') setBpmDraft(null);
+              }} />
+          ) : (
+            <button type="button" className="metronome__bpm-btn" title="点击直接输入 BPM" onClick={() => setBpmDraft(String(bpm))}>
+              <strong>{bpm}</strong>
+              <span>BPM</span>
+            </button>
+          )}
+        </div>
+        <div className="metronome__steps">
+          <button type="button" className="metronome__step" aria-label="加快 1 BPM" onClick={() => nudge(1)}>+1</button>
+          <button type="button" className="metronome__step" aria-label="加快 5 BPM" onClick={() => nudge(5)}>+5</button>
+        </div>
+      </div>
+      <input className="metronome__slider" type="range" aria-label="节拍速度" min={MIN_BPM} max={MAX_BPM}
+        value={bpm} onChange={event => onChange({ bpm: clampBpm(Number(event.target.value)) })} />
+
+      <div className="metronome__beats" role="group" aria-label="节拍重音（点击切换 重音/普通/静音）">
+        {Array.from({ length: totalBeats }, (_, index) => {
+          const level = accents[index] ?? 1;
+          return (
+            <button key={index} type="button"
+              className={`metronome__beat level-${level}` + (running && activeBeat === index ? ' is-active' : '') + (countingIn ? ' is-count-in' : '')}
+              aria-label={`第 ${index + 1} 拍：${accentNames[level]}`} title="点击切换 重音 / 普通 / 静音"
+              onClick={() => toggleAccent(index)} />
+          );
+        })}
+      </div>
+
+      <div className="metronome__transport">
+        <Button variant="primary" className="metronome__play" onClick={toggleRunning}>
+          {running ? '■ 停止' : '▶ 开始'}
+        </Button>
+        <Button variant="secondary" className={tapPulse ? 'is-pulsing' : ''} onClick={handleTap}>敲击测速</Button>
+      </div>
+
+      <div className="desk-field">
+        <span className="desk-field__label">拍号</span>
+        <div className="seg" role="group" aria-label="拍号">
+          {TIME_SIGNATURES.map(item => (
+            <button key={item} type="button" className="seg__item" aria-pressed={signature === item}
+              onClick={() => onChange({ signature: item, accents: defaultAccents(item) })}>{item}</button>
           ))}
         </div>
-        <div className="metronome-panel__actions">
-          <Button variant="primary" onClick={toggleRunning}>
-            {running ? '停止 (Space)' : '开始节拍 (Space)'}
-          </Button>
-          <Button variant="secondary" onClick={handleTap}>敲击测速</Button>
+      </div>
+
+      <div className="desk-field">
+        <span className="desk-field__label">细分</span>
+        <div className="seg" role="group" aria-label="节拍细分">
+          {SUBDIVISIONS.map(item => (
+            <button key={item} type="button" className="seg__item" aria-pressed={subdivision === item}
+              onClick={() => onChange({ subdivision: item })}>{subdivisionLabels[item]}</button>
+          ))}
         </div>
       </div>
 
-      <div className="metronome-panel__controls">
-        <div className="metronome-nudge">
-          <Button variant="ghost" onClick={() => setBpm(v => clampBpm(v - 5))}>-5</Button>
-          <Button variant="ghost" onClick={() => setBpm(v => clampBpm(v - 1))}>-1</Button>
-          <input className="metronome-slider" type="range" aria-label="节拍速度" min={MIN_BPM} max={MAX_BPM}
-            value={bpm} onChange={event => setBpm(clampBpm(Number(event.target.value)))} />
-          <Button variant="ghost" onClick={() => setBpm(v => clampBpm(v + 1))}>+1</Button>
-          <Button variant="ghost" onClick={() => setBpm(v => clampBpm(v + 5))}>+5</Button>
-        </div>
-
-        <div className="metronome-row">
-          <div className="metronome-group" role="group" aria-label="拍号">
-            {signatures.map(item => (
-              <Button key={item} variant="ghost" aria-pressed={signature === item} onClick={() => setSignature(item)}>
-                {item}
-              </Button>
+      {hasTarget && (
+        <div className="desk-field">
+          <span className="desk-field__label">按原速 {targetBpm}</span>
+          <div className="seg" role="group" aria-label="按原速缩放">
+            {tempoRatios.map(item => (
+              <button key={item.label} type="button" className="seg__item"
+                aria-pressed={bpm === clampBpm((targetBpm as number) * item.ratio)}
+                onClick={() => onChange({ bpm: clampBpm((targetBpm as number) * item.ratio) })}>{item.label}</button>
             ))}
           </div>
-          {targetBpm && targetBpm >= MIN_BPM && (
-            <div className="metronome-group" role="group" aria-label="按原速缩放">
-              {tempoRatios.map(item => (
-                <Button key={item.label} variant="ghost" onClick={() => setBpm(clampBpm(targetBpm * item.ratio))}>
-                  {item.label}
-                </Button>
-              ))}
-            </div>
-          )}
-          <label className="metronome-volume">
-            <span>音量</span>
-            <input type="range" aria-label="节拍器音量" min="0" max="1" step="0.05" value={volume}
-              onChange={event => setVolume(Number(event.target.value))} />
-          </label>
         </div>
+      )}
+
+      <div className="metronome__options">
+        <label className="desk-check">
+          <input type="checkbox" checked={countIn} onChange={event => onChange({ countIn: event.target.checked })} />
+          预备一小节
+        </label>
+        <label className="desk-range">
+          <span>音量</span>
+          <input type="range" aria-label="节拍器音量" min="0" max="1" step="0.05" value={volume}
+            onChange={event => setVolume(Number(event.target.value))} />
+        </label>
       </div>
 
-      <div className="metronome-panel__session">
-        <span className="metronome-timer" aria-label="本次计时">已练 {formatElapsed(elapsedSeconds)}</span>
-        <Input type="text" aria-label="卡点或备注" placeholder="可选：记录一句卡点（如第 24 小节换把）"
-          value={note} onChange={event => setNote(event.target.value)} />
-        <Button variant="secondary" disabled={saving || (elapsedSeconds === 0 && !note.trim())} onClick={() => void saveSession()}>
-          {saving ? '保存中…' : '结束并记入历史'}
-        </Button>
-        {elapsedSeconds > 0 && !running && (
-          <Button variant="ghost" onClick={() => setElapsedSeconds(0)}>归零</Button>
-        )}
-      </div>
-
-      {notice && <p className="muted" role="status">{notice}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      <details className="metronome__trainer">
+        <summary>渐进提速{trainer.enabled ? ` · ${trainer.startBpm}→${trainer.targetBpm}` : ''}</summary>
+        <label className="desk-check">
+          <input type="checkbox" checked={trainer.enabled} onChange={event => updateTrainer(event.target.checked
+            ? { enabled: true, startBpm: bpm, targetBpm: hasTarget && (targetBpm as number) > bpm ? targetBpm as number : clampBpm(bpm + 20) }
+            : { enabled: false })} />
+          开启（按开始后从起始速度逐步加速）
+        </label>
+        <div className="metronome__trainer-grid">
+          <label>起始<input className="ui-input" type="number" min={MIN_BPM} max={MAX_BPM} value={trainer.startBpm}
+            onChange={event => updateTrainer({ startBpm: toInt(event.target.value, trainer.startBpm, MIN_BPM, MAX_BPM) })} /></label>
+          <label>目标<input className="ui-input" type="number" min={MIN_BPM} max={MAX_BPM} value={trainer.targetBpm}
+            onChange={event => updateTrainer({ targetBpm: toInt(event.target.value, trainer.targetBpm, MIN_BPM, MAX_BPM) })} /></label>
+          <label>每次 +<input className="ui-input" type="number" min={1} max={20} value={trainer.step}
+            onChange={event => updateTrainer({ step: toInt(event.target.value, trainer.step, 1, 20) })} /></label>
+          <label>每隔小节<input className="ui-input" type="number" min={1} max={32} value={trainer.everyBars}
+            onChange={event => updateTrainer({ everyBars: toInt(event.target.value, trainer.everyBars, 1, 32) })} /></label>
+        </div>
+      </details>
     </section>
   );
 }
