@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataResponse } from '../../test/apiResponses';
 import { formatClock, loadDeskPrefs, saveDeskPrefs } from './deskPrefs';
-import { beatsPerBar, clampBpm, computeTapBpm, cycleAccent, defaultAccents, nextTrainerBpm } from './metronome';
+import { beatsPerBar, clampBpm, computeTapBpm, cycleAccent, defaultAccents, nextTrainerBpm, tempoMarking } from './metronome';
 import { PracticeDesk } from './PracticeDesk';
 
 beforeEach(() => {
@@ -31,6 +31,8 @@ describe('metronome & desk helpers', () => {
     expect(computeTapBpm([1000, 1500, 2000])).toBe(120);
     expect(nextTrainerBpm(90, 5, 100)).toBe(95);
     expect(nextTrainerBpm(98, 5, 100)).toBe(100);
+    expect(tempoMarking(75)).toBe('Andante');
+    expect(tempoMarking(132)).toBe('Allegro');
   });
 
   it('persists per-song preferences and formats clocks', () => {

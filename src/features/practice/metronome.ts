@@ -56,6 +56,18 @@ export function computeTapBpm(timestampsMs: number[]): number | null {
   return clampBpm(60_000 / (totalDelta / count));
 }
 
+/** 根据 BPM 返回对应的古典速度术语（Tempo 风格展示）。 */
+export function tempoMarking(bpm: number): string {
+  if (bpm < 45) return 'Grave';
+  if (bpm < 60) return 'Largo';
+  if (bpm < 72) return 'Adagio';
+  if (bpm < 96) return 'Andante';
+  if (bpm < 116) return 'Moderato';
+  if (bpm < 144) return 'Allegro';
+  if (bpm < 176) return 'Vivace';
+  return 'Presto';
+}
+
 /** 渐进提速：到达目标后不再继续加速。 */
 export function nextTrainerBpm(current: number, step: number, target: number): number {
   if (step <= 0) return clampBpm(current);
@@ -131,14 +143,16 @@ export function createMetronomeEngine({
     if (peak <= 0.001) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(frequency, time);
+    // 短促高瞬态正弦/三角点击，模拟 Tempo 清脆机械木鱼质感，避免拖尾糊拍。
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(frequency * 1.15, time);
+    osc.frequency.exponentialRampToValueAtTime(frequency, time + 0.012);
     gain.gain.setValueAtTime(peak, time);
-    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.028);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(time);
-    osc.stop(time + 0.05);
+    osc.stop(time + 0.032);
   }
 
   function scheduleTick(ctx: AudioContext, time: number) {
@@ -146,15 +160,15 @@ export function createMetronomeEngine({
     const isCountIn = countInBeatsLeft > 0;
     if (currentSub === 0) {
       if (isCountIn) {
-        click(ctx, time, beat === 0 ? 1318.5 : 987.77, beat === 0 ? 0.5 : 0.36);
+        click(ctx, time, beat === 0 ? 1568 : 1175, beat === 0 ? 0.58 : 0.42);
       } else {
         const level = accents[beat] ?? 1;
-        if (level === 2) click(ctx, time, 1046.5, 0.55);
-        else if (level === 1) click(ctx, time, 698.46, 0.3);
+        if (level === 2) click(ctx, time, 1480, 0.65);
+        else if (level === 1) click(ctx, time, 987.77, 0.38);
       }
       if (onBeat) at(ctx, time, () => onBeat(beat, { countIn: isCountIn }));
     } else if (!isCountIn && (accents[beat] ?? 1) !== 0) {
-      click(ctx, time, 523.25, 0.14);
+      click(ctx, time, 659.25, 0.18);
     }
   }
 
