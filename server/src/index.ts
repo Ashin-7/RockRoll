@@ -34,6 +34,7 @@ const app = buildServer(
     database,
     webDir: config.webDir,
     filesDir: config.filesDir,
+    audioDir: config.audioDir,
     cookieSecure: config.cookieSecure,
     sessionTtlDays: config.sessionTtlDays,
     anontravelerSyncManager,

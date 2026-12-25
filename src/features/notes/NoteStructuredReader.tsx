@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui';
+import { matchAudioTrackIndex, type AlbumAudioCollection } from '../player/player.service';
+import { useAudioPlayer, type PlayMeta } from '../player/PlayerContext';
 import { MarkdownView } from './MarkdownView';
 import { parseNoteStructure, type ParsedNoteSection } from './noteSections';
 
 interface NoteStructuredReaderProps {
   noteId: string;
   content: string;
+  audioAlbum?: AlbumAudioCollection | null;
+  audioMeta?: PlayMeta;
 }
 
-export function NoteStructuredReader({ noteId, content }: NoteStructuredReaderProps) {
+export function NoteStructuredReader({
+  noteId,
+  content,
+  audioAlbum = null,
+  audioMeta,
+}: NoteStructuredReaderProps) {
+  const player = useAudioPlayer();
   const parsed = useMemo(() => parseNoteStructure(content), [content]);
   const hasStructuredContent = parsed.sections.length > 0 && (parsed.allTracks.length > 0 || parsed.sections.length >= 2);
 
@@ -29,6 +39,20 @@ export function NoteStructuredReader({ noteId, content }: NoteStructuredReaderPr
     ? parsed.allTracks.findIndex(item => item.id === activeTrackId)
     : -1;
   const activeTrack = activeTrackIndex >= 0 ? parsed.allTracks[activeTrackIndex] : null;
+  const activeTrackAudioIdx = activeTrack && audioAlbum
+    ? matchAudioTrackIndex(audioAlbum, {
+      indexLabel: activeTrack.indexLabel,
+      title: activeTrack.title,
+      fallbackIndex: activeTrackIndex,
+    })
+    : -1;
+  const activeTrackPlaying = Boolean(
+    audioAlbum
+    && activeTrackAudioIdx >= 0
+    && player.currentAlbum?.folderName === audioAlbum.folderName
+    && player.currentIndex === activeTrackAudioIdx
+    && player.isPlaying,
+  );
   const activeSection: ParsedNoteSection | null = activeSectionId
     ? parsed.sections.find(section => section.id === activeSectionId) ?? null
     : null;
@@ -93,11 +117,19 @@ export function NoteStructuredReader({ noteId, content }: NoteStructuredReaderPr
 
           <header className="note-detail-panel__head">
             <span className="note-track-card__num">{activeTrack.indexLabel}</span>
-            <div>
+            <div className="note-detail-panel__head-main">
               <p className="muted note-detail-panel__section">{activeTrack.sectionHeading}</p>
               <h3>{activeTrack.title}</h3>
               {activeTrack.duration && <span className="note-track-card__dur">{activeTrack.duration}</span>}
             </div>
+            {audioAlbum && activeTrackAudioIdx >= 0 && (
+              <Button
+                variant={activeTrackPlaying ? 'secondary' : 'primary'}
+                onClick={() => player.playTrack(audioAlbum, activeTrackAudioIdx, audioMeta)}
+              >
+                {activeTrackPlaying ? '❚❚ 暂停此曲' : '▶ 播放此曲'}
+              </Button>
+            )}
           </header>
 
           <MarkdownView content={activeTrack.markdown} />
@@ -131,22 +163,54 @@ export function NoteStructuredReader({ noteId, content }: NoteStructuredReaderPr
                   <>
                     {section.introMarkdown && <MarkdownView content={section.introMarkdown} />}
                     <div className="note-track-grid">
-                      {section.tracks.map(track => (
-                        <button
-                          key={track.id}
-                          type="button"
-                          className="note-track-card"
-                          onClick={() => setActiveTrackId(track.id)}
-                        >
-                          <div className="note-track-card__top">
-                            <span className="note-track-card__num">{track.indexLabel}</span>
-                            <strong className="note-track-card__title">{track.title}</strong>
-                            {track.duration && <span className="note-track-card__dur">{track.duration}</span>}
+                      {section.tracks.map(track => {
+                        const globalTrackIdx = parsed.allTracks.findIndex(item => item.id === track.id);
+                        const audioIdx = audioAlbum
+                          ? matchAudioTrackIndex(audioAlbum, {
+                            indexLabel: track.indexLabel,
+                            title: track.title,
+                            fallbackIndex: globalTrackIdx >= 0 ? globalTrackIdx : undefined,
+                          })
+                          : -1;
+                        const isThisTrackCurrent = Boolean(
+                          audioAlbum
+                          && audioIdx >= 0
+                          && player.currentAlbum?.folderName === audioAlbum.folderName
+                          && player.currentIndex === audioIdx,
+                        );
+                        const isThisTrackPlaying = isThisTrackCurrent && player.isPlaying;
+
+                        return (
+                          <div
+                            key={track.id}
+                            className={isThisTrackCurrent ? 'note-track-card-wrap is-playing' : 'note-track-card-wrap'}
+                          >
+                            <button
+                              type="button"
+                              className="note-track-card"
+                              onClick={() => setActiveTrackId(track.id)}
+                            >
+                              <div className="note-track-card__top">
+                                <span className="note-track-card__num">{track.indexLabel}</span>
+                                <strong className="note-track-card__title">{track.title}</strong>
+                                {track.duration && <span className="note-track-card__dur">{track.duration}</span>}
+                              </div>
+                              {track.preview && <p className="note-track-card__preview">{track.preview}</p>}
+                              <span className="note-track-card__cta">查看详尽分析 →</span>
+                            </button>
+                            {audioAlbum && audioIdx >= 0 && (
+                              <button
+                                type="button"
+                                className={isThisTrackPlaying ? 'note-track-play-btn is-playing' : 'note-track-play-btn'}
+                                aria-label={isThisTrackPlaying ? `暂停 ${track.title}` : `播放 ${track.title}`}
+                                onClick={() => player.playTrack(audioAlbum, audioIdx, audioMeta)}
+                              >
+                                {isThisTrackPlaying ? '❚❚ 播放中' : '▶ 播放'}
+                              </button>
+                            )}
                           </div>
-                          {track.preview && <p className="note-track-card__preview">{track.preview}</p>}
-                          <span className="note-track-card__cta">查看详尽分析 →</span>
-                        </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   </>
                 ) : isOverview ? (

@@ -10,6 +10,8 @@ import { ArtistListPage } from './features/artists/ArtistListPage';
 import { ArtistDetailPage } from './features/artists/ArtistDetailPage';
 import { AuthPage } from './features/auth/AuthPage';
 import { getCurrentSession, signOut, type AuthSession } from './features/auth/auth.service';
+import { GlobalAudioPlayer } from './features/player/GlobalAudioPlayer';
+import { PlayerProvider } from './features/player/PlayerContext';
 import { PracticeRoom } from './features/practice/PracticeRoom';
 import { PhotoWallPage } from './features/wall/PhotoWallPage';
 import { errorMessage } from './lib/api';
@@ -111,14 +113,17 @@ export default function App() {
   };
 
   return (
-    <AppShell route={route} hash={hash} session={session} theme={theme} signingOut={signingOut}
-      onToggleTheme={() => setTheme(value => value === 'light' ? 'dark' : 'light')} onSignOut={handleSignOut}>
-      {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {practiceRoute ? (
-        <PracticeRoom key={session?.id ?? 'guest'} session={session}
-          tab={route === 'songDetail' ? 'songs' : getPracticeTab(hash)} songId={route === 'songDetail' ? id : null}
-          showSongDetail={route === 'songDetail'} />
-      ) : pages[route]}
-    </AppShell>
+    <PlayerProvider session={session}>
+      <AppShell route={route} hash={hash} session={session} theme={theme} signingOut={signingOut}
+        onToggleTheme={() => setTheme(value => value === 'light' ? 'dark' : 'light')} onSignOut={handleSignOut}>
+        {sessionError && <p className="error" role="alert">{sessionError}</p>}
+        {practiceRoute ? (
+          <PracticeRoom key={session?.id ?? 'guest'} session={session}
+            tab={route === 'songDetail' ? 'songs' : getPracticeTab(hash)} songId={route === 'songDetail' ? id : null}
+            showSongDetail={route === 'songDetail'} />
+        ) : pages[route]}
+      </AppShell>
+      <GlobalAudioPlayer />
+    </PlayerProvider>
   );
 }

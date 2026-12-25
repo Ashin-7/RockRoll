@@ -4,6 +4,8 @@ import { AlbumCover, buildAlbumCoverProxyUrl } from '../../components/ui/AlbumCo
 import { errorMessage } from '../../lib/api';
 import { useApiData } from '../../lib/useApiData';
 import type { AuthSession } from '../auth/auth.service';
+import { matchAudioAlbum } from '../player/player.service';
+import { useAudioPlayer } from '../player/PlayerContext';
 import { NoteEditorModal } from './NoteEditorModal';
 import { NoteStructuredReader } from './NoteStructuredReader';
 import { NotesTagFilter } from './NotesTagFilter';
@@ -31,6 +33,7 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
   const [editorState, setEditorState] = useState<{ open: boolean; note: ListeningNote | null }>({ open: false, note: null });
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const player = useAudioPlayer();
 
   useEffect(() => {
     if (noteId) setSelectedId(noteId);
@@ -88,6 +91,29 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
     }
     return filteredNotes[0];
   }, [filteredNotes, selectedId]);
+
+  const activeAudioAlbum = useMemo(() => {
+    if (!player.enabled || !activeNote) return null;
+    return matchAudioAlbum(player.albums, {
+      albumTitle: activeNote.albumTitle,
+      title: activeNote.title,
+    });
+  }, [player.enabled, player.albums, activeNote]);
+
+  const activeAudioMeta = useMemo(() => {
+    if (!activeNote) return undefined;
+    return {
+      coverUrl: activeNote.albumId ? buildAlbumCoverProxyUrl(activeNote.albumId, activeNote.albumCoverUrl) : null,
+      artistName: activeNote.artistName,
+      noteId: activeNote.id,
+    };
+  }, [activeNote]);
+
+  const isPlayingActiveAlbum = Boolean(
+    activeAudioAlbum
+    && player.currentAlbum?.folderName === activeAudioAlbum.folderName
+    && player.isPlaying,
+  );
 
   async function handleDelete(target: ListeningNote) {
     if (!window.confirm(`确定删除笔记《${target.title}》吗？删除后无法恢复。`)) return;
@@ -183,6 +209,10 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
           <ul className="notes-list">
             {filteredNotes.map(item => {
               const selected = activeNote?.id === item.id;
+              const hasAudio = player.enabled && Boolean(matchAudioAlbum(player.albums, {
+                albumTitle: item.albumTitle,
+                title: item.title,
+              }));
               return (
                 <li key={item.id}>
                   <button
@@ -203,11 +233,16 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                     <div className="notes-list__body">
                       <div className="notes-list__title-row">
                         <strong>{item.title}</strong>
-                        {formatNoteRating(item.rating) && (
-                          <span className="notes-rating-badge" aria-label={`评分 ${formatNoteRating(item.rating)}`}>
-                            {formatNoteRating(item.rating)}
-                          </span>
-                        )}
+                        <span className="notes-list__badges">
+                          {hasAudio && (
+                            <span className="notes-audio-badge" title="已收录完整专辑音频">◉</span>
+                          )}
+                          {formatNoteRating(item.rating) && (
+                            <span className="notes-rating-badge" aria-label={`评分 ${formatNoteRating(item.rating)}`}>
+                              {formatNoteRating(item.rating)}
+                            </span>
+                          )}
+                        </span>
                       </div>
                       {(item.albumTitle || item.artistName) && (
                         <span className="notes-list__meta">
@@ -289,8 +324,24 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                       ))}
                     </div>
                   )}
-                  {(isAdmin || activeNote.albumId) && (
+                  {(isAdmin || activeNote.albumId || activeAudioAlbum) && (
                     <div className="notes-reader__actions">
+                      {activeAudioAlbum && (
+                        <Button
+                          variant={isPlayingActiveAlbum ? 'secondary' : 'primary'}
+                          onClick={() => {
+                            if (player.currentAlbum?.folderName === activeAudioAlbum.folderName) {
+                              player.togglePlay();
+                            } else {
+                              player.playTrack(activeAudioAlbum, 0, activeAudioMeta);
+                            }
+                          }}
+                        >
+                          {isPlayingActiveAlbum
+                            ? '❚❚ 暂停整专'
+                            : `▶ 播放整专 (${activeAudioAlbum.trackCount} 首)`}
+                        </Button>
+                      )}
                       {isAdmin && (
                         <Button variant="secondary" onClick={() => setEditorState({ open: true, note: activeNote })}>编辑</Button>
                       )}
@@ -313,7 +364,12 @@ export function NotesPage({ session, noteId }: NotesPageProps) {
                 <p className="notes-reader__summary">{activeNote.summary}</p>
               )}
 
-              <NoteStructuredReader noteId={activeNote.id} content={activeNote.content} />
+              <NoteStructuredReader
+                noteId={activeNote.id}
+                content={activeNote.content}
+                audioAlbum={activeAudioAlbum}
+                audioMeta={activeAudioMeta}
+              />
             </>
           )}
         </article>

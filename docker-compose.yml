@@ -45,6 +45,7 @@ services:
       ROCKROLL_API_PORT: 8787
       ROCKROLL_WEB_DIR: /app/dist
       ROCKROLL_FILES_DIR: /app/data/files
+      ROCKROLL_AUDIO_DIR: ${ROCKROLL_AUDIO_DIR:-/app/data/files/albums-audio}
       ROCKROLL_DATABASE_URL: postgresql://rockroll_runtime:${ROCKROLL_RUNTIME_PASSWORD:?ROCKROLL_RUNTIME_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-rockroll_app}
       ROCKROLL_MIGRATION_DATABASE_URL: postgresql://rockroll_migrator:${ROCKROLL_MIGRATOR_PASSWORD:?ROCKROLL_MIGRATOR_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-rockroll_app}
       ROCKROLL_MIGRATION_DATABASE_NAME: ${POSTGRES_DB:-rockroll_app}

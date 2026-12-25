@@ -8,6 +8,7 @@ export interface ServerConfig {
   databaseUrl: string | undefined;
   webDir: string | undefined;
   filesDir: string | undefined;
+  audioDir: string | undefined;
   cookieSecure: CookieSecureMode;
   sessionTtlDays: number;
   anontravelerSyncIntervalHours: number;
@@ -100,6 +101,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     databaseUrl: env.ROCKROLL_DATABASE_URL?.trim() || undefined,
     webDir: env.ROCKROLL_WEB_DIR?.trim() || undefined,
     filesDir: env.ROCKROLL_FILES_DIR?.trim() || undefined,
+    audioDir: env.ROCKROLL_AUDIO_DIR?.trim() || undefined,
     cookieSecure: parseCookieSecureMode(env.ROCKROLL_COOKIE_SECURE),
     sessionTtlDays: parseSessionTtlDays(env.ROCKROLL_SESSION_TTL_DAYS),
     anontravelerSyncIntervalHours: parseSyncIntervalHours(env.ROCKROLL_ANONTRAVELER_SYNC_INTERVAL_HOURS),

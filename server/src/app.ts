@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import Fastify, {
   type FastifyError,
   type FastifyInstance,
@@ -9,6 +10,7 @@ import Fastify, {
 import { registerAdminCatalogRoutes } from './admin-catalog-routes.js';
 import { registerAdminCurationRoutes } from './admin-curation-routes.js';
 import { registerAdminNotesRoutes } from './admin-notes-routes.js';
+import { registerAlbumAudioRoutes } from './album-audio-routes.js';
 import { createErrorPayload } from './api-errors.js';
 import {
   AnontravelerFetchError,
@@ -47,6 +49,7 @@ export interface ServerDependencies {
   database?: DatabaseConnection;
   webDir?: string;
   filesDir?: string;
+  audioDir?: string;
   coverFetch?: CoverFetch;
   cookieSecure?: CookieSecureMode;
   sessionTtlDays?: number;
@@ -393,6 +396,9 @@ export function buildServer(
   registerAdminCatalogRoutes(app, requireAdmin, dependencies.database, invalidateCatalogCache);
   registerAdminCurationRoutes(app, requireAdmin, dependencies.database, dependencies.filesDir, invalidateCatalogCache);
   registerAdminNotesRoutes(app, requireAdmin, dependencies.database);
+  const resolvedAudioDir = dependencies.audioDir
+    ?? (dependencies.filesDir ? path.join(dependencies.filesDir, 'albums-audio') : undefined);
+  registerAlbumAudioRoutes(app, requireAuthenticated, resolvedAudioDir);
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',
