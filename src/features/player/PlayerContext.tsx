@@ -22,7 +22,7 @@ export interface PlayMeta {
   noteId?: string | null;
 }
 
-export type PlayerDrawerTab = 'queue' | 'albums';
+export type PlayerDrawerTab = 'lyrics' | 'queue' | 'albums';
 
 export interface AudioPlayerContextValue {
   enabled: boolean;

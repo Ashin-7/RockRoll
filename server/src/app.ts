@@ -50,6 +50,8 @@ export interface ServerDependencies {
   webDir?: string;
   filesDir?: string;
   audioDir?: string;
+  lyricsCacheDir?: string;
+  lyricsFetch?: typeof fetch;
   coverFetch?: CoverFetch;
   cookieSecure?: CookieSecureMode;
   sessionTtlDays?: number;
@@ -398,7 +400,15 @@ export function buildServer(
   registerAdminNotesRoutes(app, requireAdmin, dependencies.database);
   const resolvedAudioDir = dependencies.audioDir
     ?? (dependencies.filesDir ? path.join(dependencies.filesDir, 'albums-audio') : undefined);
-  registerAlbumAudioRoutes(app, requireAuthenticated, resolvedAudioDir);
+  const resolvedLyricsCacheDir = dependencies.lyricsCacheDir
+    ?? (dependencies.filesDir ? path.join(dependencies.filesDir, 'lyrics-cache') : undefined);
+  registerAlbumAudioRoutes(
+    app,
+    requireAuthenticated,
+    resolvedAudioDir,
+    resolvedLyricsCacheDir,
+    dependencies.lyricsFetch,
+  );
 
   app.post<{ Body: ImportAnontravelerBody }>(
     '/api/admin/import/anontraveler',

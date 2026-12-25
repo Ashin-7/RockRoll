@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LyricsPanel } from './LyricsPanel';
 import { formatPlayerTime } from './player.service';
 import { useAudioPlayer } from './PlayerContext';
 import './GlobalAudioPlayer.css';
@@ -57,6 +58,15 @@ export function GlobalAudioPlayer() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={drawerTab === 'lyrics'}
+                className={drawerTab === 'lyrics' ? 'global-player-tab is-active' : 'global-player-tab'}
+                onClick={() => setDrawerTab('lyrics')}
+              >
+                歌词
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={drawerTab === 'queue'}
                 className={drawerTab === 'queue' ? 'global-player-tab is-active' : 'global-player-tab'}
                 onClick={() => setDrawerTab('queue')}
@@ -70,7 +80,7 @@ export function GlobalAudioPlayer() {
                 className={drawerTab === 'albums' ? 'global-player-tab is-active' : 'global-player-tab'}
                 onClick={() => setDrawerTab('albums')}
               >
-                全部专辑 ({albums.length})
+                全部 ({albums.length})
               </button>
             </div>
             <button
@@ -83,7 +93,18 @@ export function GlobalAudioPlayer() {
             </button>
           </header>
 
-          {drawerTab === 'queue' ? (
+          {drawerTab === 'lyrics' ? (
+            <div className="global-player-drawer__body">
+              <LyricsPanel
+                album={currentAlbum}
+                track={currentTrack}
+                artistName={meta?.artistName}
+                currentTime={currentTime}
+                duration={duration}
+                onSeek={seek}
+              />
+            </div>
+          ) : drawerTab === 'queue' ? (
             <div className="global-player-drawer__body">
               {!currentAlbum ? (
                 <div className="global-player-drawer__empty">
@@ -268,9 +289,18 @@ export function GlobalAudioPlayer() {
               />
               <button
                 type="button"
-                className={drawerOpen ? 'global-player-icon-btn is-active' : 'global-player-icon-btn'}
+                className={drawerOpen && drawerTab === 'lyrics' ? 'global-player-icon-btn is-active' : 'global-player-icon-btn'}
+                aria-label="展开同步歌词"
+                title="同步歌词"
+                onClick={() => (drawerOpen && drawerTab === 'lyrics' ? closeDrawer() : openDrawer('lyrics'))}
+              >
+                词
+              </button>
+              <button
+                type="button"
+                className={drawerOpen && drawerTab !== 'lyrics' ? 'global-player-icon-btn is-active' : 'global-player-icon-btn'}
                 aria-label="打开专辑与曲目队列"
-                onClick={() => (drawerOpen ? closeDrawer() : openDrawer('queue'))}
+                onClick={() => (drawerOpen && drawerTab !== 'lyrics' ? closeDrawer() : openDrawer('queue'))}
               >
                 ☰
               </button>

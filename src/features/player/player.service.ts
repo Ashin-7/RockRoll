@@ -21,6 +21,17 @@ export interface AlbumAudioCatalog {
   albums: AlbumAudioCollection[];
 }
 
+export interface TrackLyrics {
+  found: boolean;
+  instrumental: boolean;
+  syncedLyrics: string | null;
+  plainLyrics: string | null;
+  source: 'local' | 'lrclib' | 'netease' | 'none';
+  matchedTitle: string | null;
+  matchedArtist: string | null;
+  cachedAt: string;
+}
+
 // 覆盖常见繁简字差异，保证繁体/简体笔记与目录名能稳定对齐。
 const TRAD_TO_SIMP: Record<string, string> = {
   飛: '飞',
@@ -117,6 +128,21 @@ export function listAudioAlbums(signal?: AbortSignal): Promise<AlbumAudioCatalog
 
 export function buildAudioStreamUrl(folderName: string, fileName: string): string {
   return apiQuery('/api/audio/stream', { album: folderName, track: fileName });
+}
+
+export function fetchTrackLyrics(
+  folderName: string,
+  fileName: string,
+  options?: { artist?: string | null; duration?: number; refresh?: boolean; signal?: AbortSignal },
+): Promise<TrackLyrics> {
+  const path = apiQuery('/api/audio/lyrics', {
+    album: folderName,
+    track: fileName,
+    artist: options?.artist?.trim() || undefined,
+    duration: options?.duration && options.duration > 0 ? Math.round(options.duration) : undefined,
+    refresh: options?.refresh ? 1 : undefined,
+  });
+  return apiGet<TrackLyrics>(path, options?.signal);
 }
 
 export function matchAudioAlbum(
