@@ -71,7 +71,28 @@ const TRAD_TO_SIMP: Record<string, string> = {
   聽: '听', 見: '见', 裏: '里', 裡: '里', 舊: '旧', 記: '记', 憶: '忆', 語: '语',
   話: '话', 誰: '谁', 還: '还', 進: '进', 過: '过', 邊: '边', 離: '离', 難: '难',
   響: '响', 頭: '头', 題: '题', 體: '体', 歲: '岁', 塵: '尘', 淚: '泪', 歸: '归',
-  遠: '远', 處: '处', 畫: '画',
+  遠: '远', 處: '处', 畫: '画', 決: '决', 羅: '罗', 廠: '厂', 頌: '颂', 爺: '爷',
+  鋼: '钢', 調: '调', 著: '着', 燒: '烧', 縣: '县', 兩: '两', 鄉: '乡', 隊: '队',
+  條: '条', 藝: '艺', 雜: '杂', 機: '机', 鐵: '铁', 貓: '猫', 魚: '鱼', 鳥: '鸟',
+  馬: '马', 龍: '龙', 鳳: '凤', 華: '华', 漢: '汉', 詩: '诗', 詞: '词', 曲: '曲',
+};
+
+// 常见拼音专辑目录名到中文专辑/艺人的轻量别名映射，便于检索中文歌词库。
+const ALBUM_ALIAS_MAP: Record<string, { album: string; artist?: string; trackAliases?: Record<string, string> }> = {
+  'fei gou': {
+    album: '飞狗',
+    artist: '崔健',
+    trackAliases: {
+      'fei gou': '飞狗',
+      'shi jian de b mian': '时间的B面',
+      'liu shou zhe': '留守者',
+      'mo ri hai tan': '末日海滩',
+      'ai qing liang zi ding lv': '爱情量子定律',
+      'tu zi niu': '兔子牛',
+      'ban bian er tian': '半边儿天',
+      'ji xu': '继续',
+    },
+  },
 };
 
 function toSimplified(input: string): string {
@@ -82,12 +103,21 @@ function toSimplified(input: string): string {
 
 function stripParenthetical(input: string): string {
   return input
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/（[^）]*）/g, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/【[^】]*】/g, ' ')
+    // 兼容混用全角/半角括号（如 "北归 （Heading Back North)"）
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/[【[][^】\]]*[】\]]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractInlineArtistAndTitle(trackTitle: string): { title: string; inlineArtist?: string } {
+  // 兼容 "交工樂隊-縣道184" 这种文件名内置艺人前缀
+  const match = /^([\u4e00-\u9fffA-Za-z0-9&.\s]{2,18}?)\s*[-–—]\s*(.+)$/.exec(trackTitle.trim());
+  if (!match) return { title: trackTitle };
+  const left = match[1].trim();
+  const right = match[2].trim();
+  if (!right || /^\d+$/.test(left)) return { title: trackTitle };
+  return { title: right, inlineArtist: left };
 }
 
 function normalizeText(input: string): string {
@@ -339,6 +369,7 @@ async function searchNetease(
 
   const keywords = [
     [cleanTrack, artistHint || cleanAlbum].filter(Boolean).join(' '),
+    artistHint ? `${cleanTrack} ${cleanAlbum}` : '',
     cleanTrack,
   ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
 
@@ -347,15 +378,15 @@ async function searchNetease(
     Referer: 'https://music.163.com/',
   };
 
-  let bestSong: {
+  const candidates = new Map<number, {
     id: number;
     name: string;
     artist: string | null;
     score: number;
-  } | null = null;
+  }>();
 
   for (const keyword of keywords) {
-    const searchUrl = `https://music.163.com/api/search/get?type=1&limit=6&s=${encodeURIComponent(keyword)}`;
+    const searchUrl = `https://music.163.com/api/search/get?type=1&limit=10&s=${encodeURIComponent(keyword)}`;
     const payload = await fetchJson<NeteaseSearchResponse>(fetchImpl, searchUrl, headers);
     const songs = payload?.result?.songs;
     if (!Array.isArray(songs) || !songs.length) continue;
@@ -366,7 +397,7 @@ async function searchNetease(
         textSimilarity(trackTitle, song.name),
         textSimilarity(cleanTrack, stripParenthetical(song.name)),
       );
-      if (titleScore < 0.65) continue;
+      if (titleScore < 0.6) continue;
 
       const albumName = song.album?.name ?? '';
       const albumScore = albumName
@@ -378,7 +409,7 @@ async function searchNetease(
       const artistName = song.artists?.[0]?.name ?? '';
       const artistScore = artistHint && artistName ? textSimilarity(artistHint, artistName) : 0;
 
-      if (albumScore < 0.45 && artistScore < 0.45 && titleScore < 0.95) continue;
+      if (albumScore < 0.4 && artistScore < 0.4 && titleScore < 0.92) continue;
 
       let durationBonus = 0;
       if (durationSec && durationSec > 0 && typeof song.duration === 'number' && song.duration > 0) {
@@ -389,53 +420,76 @@ async function searchNetease(
       }
 
       const score = titleScore * 1.4 + albumScore * 1.0 + artistScore * 0.6 + durationBonus;
-      if (!bestSong || score > bestSong.score) {
-        bestSong = {
+      const existing = candidates.get(song.id);
+      if (!existing || score > existing.score) {
+        candidates.set(song.id, {
           id: song.id,
           name: song.name,
           artist: artistName || null,
           score,
-        };
+        });
       }
     }
-
-    if (bestSong && bestSong.score >= 2.0) break;
   }
 
-  if (!bestSong) return null;
+  const ranked = [...candidates.values()].sort((a, b) => b.score - a.score).slice(0, 4);
+  if (!ranked.length) return null;
 
-  const lyricUrl = `https://music.163.com/api/song/lyric?id=${bestSong.id}&lv=1&tv=1`;
-  const lyricPayload = await fetchJson<NeteaseLyricResponse>(fetchImpl, lyricUrl, headers);
-  if (!lyricPayload) return null;
+  let instrumentalFallback: TrackLyricsResult | null = null;
+  let plainFallback: TrackLyricsResult | null = null;
 
-  if (lyricPayload.nolyric) {
-    return {
-      found: true,
-      instrumental: true,
-      syncedLyrics: null,
-      plainLyrics: null,
-      source: 'netease',
-      matchedTitle: bestSong.name,
-      matchedArtist: bestSong.artist,
-      cachedAt: new Date().toISOString(),
-    };
+  // 依次检查前 4 个高分候选，优先返回带同步时间戳的歌词，避免混音版缺词时漏掉原版词。
+  for (const song of ranked) {
+    const lyricUrl = `https://music.163.com/api/song/lyric?id=${song.id}&lv=1&tv=1`;
+    const lyricPayload = await fetchJson<NeteaseLyricResponse>(fetchImpl, lyricUrl, headers);
+    if (!lyricPayload) continue;
+
+    if (lyricPayload.nolyric) {
+      if (!instrumentalFallback) {
+        instrumentalFallback = {
+          found: true,
+          instrumental: true,
+          syncedLyrics: null,
+          plainLyrics: null,
+          source: 'netease',
+          matchedTitle: song.name,
+          matchedArtist: song.artist,
+          cachedAt: new Date().toISOString(),
+        };
+      }
+      continue;
+    }
+
+    const rawLrc = lyricPayload.lrc?.lyric ?? null;
+    const syncedLyrics = cleanSyncedLyrics(rawLrc);
+    const plainLyrics = syncedLyrics ? stripLrcTimestamps(syncedLyrics) : cleanPlainLyrics(rawLrc);
+    if (syncedLyrics) {
+      return {
+        found: true,
+        instrumental: false,
+        syncedLyrics,
+        plainLyrics,
+        source: 'netease',
+        matchedTitle: song.name,
+        matchedArtist: song.artist,
+        cachedAt: new Date().toISOString(),
+      };
+    }
+    if (plainLyrics && !plainFallback) {
+      plainFallback = {
+        found: true,
+        instrumental: false,
+        syncedLyrics: null,
+        plainLyrics,
+        source: 'netease',
+        matchedTitle: song.name,
+        matchedArtist: song.artist,
+        cachedAt: new Date().toISOString(),
+      };
+    }
   }
 
-  const rawLrc = lyricPayload.lrc?.lyric ?? null;
-  const syncedLyrics = cleanSyncedLyrics(rawLrc);
-  const plainLyrics = syncedLyrics ? stripLrcTimestamps(syncedLyrics) : cleanPlainLyrics(rawLrc);
-  if (!syncedLyrics && !plainLyrics) return null;
-
-  return {
-    found: true,
-    instrumental: false,
-    syncedLyrics,
-    plainLyrics,
-    source: 'netease',
-    matchedTitle: bestSong.name,
-    matchedArtist: bestSong.artist,
-    cachedAt: new Date().toISOString(),
-  };
+  return plainFallback ?? instrumentalFallback;
 }
 
 export async function lookupTrackLyrics(query: LyricsLookupQuery): Promise<TrackLyricsResult> {
@@ -448,14 +502,21 @@ export async function lookupTrackLyrics(query: LyricsLookupQuery): Promise<Track
   }
 
   const fetchImpl = query.fetchImpl ?? fetch;
-  const albumTitle = cleanAlbumFolderTitle(query.albumFolder);
-  const trackTitle = parseTrackFileName(query.trackFile).title;
+  const rawAlbumTitle = cleanAlbumFolderTitle(query.albumFolder);
+  const rawTrackTitle = parseTrackFileName(query.trackFile).title;
+  const extracted = extractInlineArtistAndTitle(rawTrackTitle);
+
+  const albumAlias = ALBUM_ALIAS_MAP[normalizeText(rawAlbumTitle)];
+  const albumTitle = albumAlias?.album ?? rawAlbumTitle;
+  const trackAlias = albumAlias?.trackAliases?.[normalizeText(extracted.title)];
+  const trackTitle = trackAlias ?? extracted.title;
+  const artistHint = query.artistHint ?? albumAlias?.artist ?? extracted.inlineArtist;
 
   const lrclibResult = await searchLrclib(
     fetchImpl,
     trackTitle,
     albumTitle,
-    query.artistHint,
+    artistHint,
     query.durationSec,
   );
   if (lrclibResult && (lrclibResult.syncedLyrics || lrclibResult.instrumental)) {
@@ -469,7 +530,7 @@ export async function lookupTrackLyrics(query: LyricsLookupQuery): Promise<Track
     fetchImpl,
     trackTitle,
     albumTitle,
-    query.artistHint,
+    artistHint,
     query.durationSec,
   );
 
