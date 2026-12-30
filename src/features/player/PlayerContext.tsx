@@ -12,6 +12,7 @@ import type { AuthSession } from '../auth/auth.service';
 import {
   buildAudioStreamUrl,
   listAudioAlbums,
+  resolveAlbumCoverMeta,
   type AlbumAudioCollection,
   type AlbumAudioTrack,
 } from './player.service';
@@ -331,6 +332,25 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
   }, []);
 
   const getAudioElement = useCallback(() => audioRef.current, []);
+
+  // 从抽屉直接点播本地音频专辑时自动补全封面与艺人名。
+  useEffect(() => {
+    if (!currentAlbum || meta?.coverUrl) return;
+    const controller = new AbortController();
+    resolveAlbumCoverMeta(currentAlbum.folderName, currentAlbum.title, controller.signal).then(
+      resolved => {
+        if (controller.signal.aborted) return;
+        if (!resolved.coverUrl && !resolved.artistName) return;
+        setMeta(prev => ({
+          ...prev,
+          coverUrl: prev?.coverUrl || resolved.coverUrl,
+          artistName: prev?.artistName || resolved.artistName,
+        }));
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [currentAlbum, meta?.coverUrl]);
 
   // 同步浏览器/系统媒体键（Media Session API）
   useEffect(() => {

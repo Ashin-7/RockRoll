@@ -22,11 +22,11 @@ import './PlayerStageModal.css';
 
 const MODE_STORAGE_KEY = 'rockroll.player.visualMode';
 
-const MODES: Array<{ id: PlayerVisualMode; label: string; hint: string }> = [
-  { id: 'vinyl', label: '黑胶唱机', hint: '实时专辑封面中心标 · S型配重唱臂 · 低频脉冲环' },
-  { id: 'vu', label: '复古双 VU 表', hint: '左右声道独立物理惯性指针 · 红区峰值灯' },
-  { id: 'scope', label: 'CRT 示波器', hint: '双迹余晖示波器 · X-Y 李萨如相位 · Peak Hold 频谱' },
-  { id: 'cassette', label: '复古卡带机', hint: '烟熏透明外壳 · 专辑封面贴纸 · 随进度真实卷带' },
+const MODES: Array<{ id: PlayerVisualMode; label: string }> = [
+  { id: 'vinyl', label: '黑胶唱机' },
+  { id: 'vu', label: '复古双 VU 表' },
+  { id: 'scope', label: 'CRT 示波器' },
+  { id: 'cassette', label: '复古卡带机' },
 ];
 
 function readInitialMode(): PlayerVisualMode {
@@ -275,7 +275,6 @@ export function PlayerStageModal() {
             height={STAGE_LOGICAL_HEIGHT * 2}
             className="player-stage__canvas"
           />
-          <p className="player-stage__hint">{activeModeMeta.hint}</p>
         </section>
 
         <section className="player-stage__lyrics-col" aria-label="曲目信息与同步歌词">

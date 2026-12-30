@@ -145,6 +145,109 @@ export function fetchTrackLyrics(
   return apiGet<TrackLyrics>(path, options?.signal);
 }
 
+function extractParenthetical(input: string): string[] {
+  const results: string[] = [];
+  const regex = /[（(\[【]([^）)\]】]+)[）)\]】]/g;
+  let match: RegExpExecArray | null = regex.exec(input);
+  while (match) {
+    const cleaned = match[1].replace(/\b(19|20)\d{2}\b.*$/i, '').replace(/[-–—]\s*$/, '').trim();
+    if (cleaned.length >= 3) results.push(cleaned);
+    match = regex.exec(input);
+  }
+  return results;
+}
+
+interface SearchAlbumHit {
+  id: string;
+  title: string;
+  artistName?: string | null;
+  coverUrl?: string | null;
+}
+
+interface NoteCoverHit {
+  title: string;
+  albumTitle?: string | null;
+  artistName?: string | null;
+  albumCoverUrl?: string | null;
+}
+
+const resolvedMetaCache = new Map<string, { coverUrl: string | null; artistName: string | null }>();
+
+// 从抽屉直接点播本地音频文件夹时可能缺少 coverUrl，按专辑名依次从公开曲库与听歌笔记补全。
+export async function resolveAlbumCoverMeta(
+  folderName: string,
+  albumTitle: string,
+  signal?: AbortSignal,
+): Promise<{ coverUrl: string | null; artistName: string | null }> {
+  const cached = resolvedMetaCache.get(folderName);
+  if (cached) return cached;
+
+  const baseTitle = stripParenthetical(albumTitle);
+  const parenTitles = extractParenthetical(albumTitle);
+  const queries = Array.from(
+    new Set([baseTitle, ...parenTitles, albumTitle].map(s => s.trim()).filter(Boolean)),
+  );
+  const targetKeys = queries.map(normalizeMatchText).filter(Boolean);
+
+  for (const q of queries) {
+    try {
+      const res = await apiGet<{ albums?: SearchAlbumHit[] }>(
+        apiQuery('/api/search', { q, limit: 8 }),
+        signal,
+      );
+      const hits = Array.isArray(res?.albums) ? res.albums : [];
+      if (!hits.length) continue;
+
+      const withCover = hits.filter(h => Boolean(h.coverUrl?.trim()));
+      const pool = withCover.length ? withCover : hits;
+      const exact = pool.find(h => {
+        const key = normalizeMatchText(h.title);
+        const baseKey = normalizeMatchText(stripParenthetical(h.title));
+        return targetKeys.includes(key) || targetKeys.includes(baseKey);
+      });
+      const chosen = exact ?? pool[0];
+      if (chosen?.coverUrl?.trim()) {
+        const result = {
+          coverUrl: chosen.coverUrl.trim(),
+          artistName: chosen.artistName?.trim() || null,
+        };
+        resolvedMetaCache.set(folderName, result);
+        return result;
+      }
+    } catch {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    }
+  }
+
+  // 公开搜索未命中封面时，回退从听歌笔记按繁简归一匹配封面与艺人名。
+  try {
+    const notesRes = await apiGet<{ items?: NoteCoverHit[] }>('/api/notes', signal);
+    const notes = Array.isArray(notesRes?.items) ? notesRes.items : [];
+    const matchedNote = notes.find(n => {
+      if (!n.albumCoverUrl?.trim()) return false;
+      const keys = [n.albumTitle, n.title]
+        .filter((v): v is string => Boolean(v?.trim()))
+        .flatMap(v => [normalizeMatchText(v), normalizeMatchText(stripParenthetical(v))])
+        .filter(Boolean);
+      return keys.some(k => targetKeys.some(tk => tk === k || tk.includes(k) || k.includes(tk)));
+    });
+    if (matchedNote?.albumCoverUrl?.trim()) {
+      const result = {
+        coverUrl: matchedNote.albumCoverUrl.trim(),
+        artistName: matchedNote.artistName?.trim() || null,
+      };
+      resolvedMetaCache.set(folderName, result);
+      return result;
+    }
+  } catch {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  }
+
+  const empty = { coverUrl: null, artistName: null };
+  resolvedMetaCache.set(folderName, empty);
+  return empty;
+}
+
 export function matchAudioAlbum(
   albums: AlbumAudioCollection[],
   target: { albumTitle?: string | null; title?: string | null },

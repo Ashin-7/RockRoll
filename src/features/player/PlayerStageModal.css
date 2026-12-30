@@ -103,13 +103,6 @@
   border-radius: 14px;
 }
 
-.player-stage__hint {
-  margin: 0;
-  font-size: .78rem;
-  letter-spacing: .04em;
-  color: rgba(242, 239, 233, .55);
-}
-
 .player-stage__lyrics-col {
   display: flex;
   flex-direction: column;
