@@ -1,8 +1,65 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { sampleAudioMetrics } from './audioVisualizer';
 import { LyricsPanel } from './LyricsPanel';
 import { formatPlayerTime } from './player.service';
 import { useAudioPlayer } from './PlayerContext';
+import { PlayerStageModal } from './PlayerStageModal';
 import './GlobalAudioPlayer.css';
+
+function MiniSpectrum({
+  isPlaying,
+  getAudioElement,
+}: {
+  isPlaying: boolean;
+  getAudioElement: () => HTMLAudioElement | null;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const drawBars = (vals: number[]) => {
+      ctx.clearRect(0, 0, 34, 18);
+      const accent =
+        getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#d99b4e';
+      ctx.fillStyle = accent;
+      vals.forEach((v, i) => {
+        const h = Math.max(3, Math.min(16, v * 16));
+        ctx.fillRect(i * 7 + 1, 17 - h, 4, h);
+      });
+    };
+
+    if (!isPlaying) {
+      drawBars([0.18, 0.25, 0.2, 0.22, 0.16]);
+      return;
+    }
+
+    let rafId = 0;
+    let tick = 0;
+    const render = () => {
+      tick += 0.08;
+      const m = sampleAudioMetrics(getAudioElement(), true);
+      const vals = m.hasLiveSignal
+        ? [m.bass, (m.bass + m.mid) * 0.6, m.mid, (m.mid + m.treble) * 0.65, m.treble]
+        : [
+            0.3 + Math.abs(Math.sin(tick * 1.4)) * 0.6,
+            0.35 + Math.abs(Math.cos(tick * 1.8)) * 0.55,
+            0.25 + Math.abs(Math.sin(tick * 2.1 + 1)) * 0.65,
+            0.3 + Math.abs(Math.cos(tick * 1.5 + 0.6)) * 0.55,
+            0.2 + Math.abs(Math.sin(tick * 1.9 + 2)) * 0.5,
+          ];
+      drawBars(vals);
+      rafId = window.requestAnimationFrame(render);
+    };
+    rafId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, getAudioElement]);
+
+  return <canvas ref={canvasRef} width={34} height={18} className="global-player-mini-eq" aria-hidden="true" />;
+}
 
 export function GlobalAudioPlayer() {
   const {
@@ -21,6 +78,8 @@ export function GlobalAudioPlayer() {
     error,
     drawerOpen,
     drawerTab,
+    stageOpen,
+    getAudioElement,
     playTrack,
     togglePlay,
     nextTrack,
@@ -32,6 +91,7 @@ export function GlobalAudioPlayer() {
     openDrawer,
     closeDrawer,
     setDrawerTab,
+    openStage,
   } = useAudioPlayer();
 
   const [albumQuery, setAlbumQuery] = useState('');
@@ -51,6 +111,7 @@ export function GlobalAudioPlayer() {
 
   return (
     <>
+      <PlayerStageModal />
       {drawerOpen && (
         <aside className="global-player-drawer" aria-label="私人唱片播放列表">
           <header className="global-player-drawer__head">
@@ -204,13 +265,22 @@ export function GlobalAudioPlayer() {
             <button
               type="button"
               className="global-player-bar__meta"
-              onClick={() => (drawerOpen ? closeDrawer() : openDrawer('queue'))}
-              title="展开播放列表与专辑库"
+              onClick={openStage}
+              title="展开沉浸唱片演奏台（黑胶 / VU表 / 示波器 / 卡带）"
             >
               {meta?.coverUrl ? (
-                <img className="global-player-bar__cover" src={meta.coverUrl} alt="" />
+                <img
+                  className={isPlaying ? 'global-player-bar__cover is-spinning' : 'global-player-bar__cover'}
+                  src={meta.coverUrl}
+                  alt=""
+                />
               ) : (
-                <span className="global-player-bar__disc" aria-hidden="true">◉</span>
+                <span
+                  className={isPlaying ? 'global-player-bar__disc is-spinning' : 'global-player-bar__disc'}
+                  aria-hidden="true"
+                >
+                  ◉
+                </span>
               )}
               <span className="global-player-bar__titles">
                 <strong className="global-player-bar__track">{currentTrack.title}</strong>
@@ -287,6 +357,16 @@ export function GlobalAudioPlayer() {
                 aria-label="音量"
                 onChange={e => setVolume(Number(e.target.value))}
               />
+              <button
+                type="button"
+                className={stageOpen ? 'global-player-stage-btn is-active' : 'global-player-stage-btn'}
+                aria-label="打开全屏沉浸演奏台"
+                title="沉浸演奏台（黑胶 / VU表 / 示波器 / 卡带）"
+                onClick={openStage}
+              >
+                <MiniSpectrum isPlaying={isPlaying} getAudioElement={getAudioElement} />
+                <span>演奏台</span>
+              </button>
               <button
                 type="button"
                 className={drawerOpen && drawerTab === 'lyrics' ? 'global-player-icon-btn is-active' : 'global-player-icon-btn'}

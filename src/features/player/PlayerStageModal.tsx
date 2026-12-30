@@ -1,0 +1,378 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_COVER_ACCENT,
+  extractCoverAccent,
+  resumeAudioAnalyser,
+  sampleAudioMetrics,
+  type CoverAccent,
+} from './audioVisualizer';
+import { LyricsPanel } from './LyricsPanel';
+import { formatPlayerTime } from './player.service';
+import { useAudioPlayer } from './PlayerContext';
+import {
+  drawCassetteStage,
+  drawScopeStage,
+  drawVinylStage,
+  drawVuStage,
+  STAGE_LOGICAL_HEIGHT,
+  STAGE_LOGICAL_WIDTH,
+  type PlayerVisualMode,
+} from './stageRenderers';
+import './PlayerStageModal.css';
+
+const MODE_STORAGE_KEY = 'rockroll.player.visualMode';
+
+const MODES: Array<{ id: PlayerVisualMode; label: string; hint: string }> = [
+  { id: 'vinyl', label: '黑胶唱机', hint: '实时专辑封面中心标 · S型配重唱臂 · 低频脉冲环' },
+  { id: 'vu', label: '复古双 VU 表', hint: '左右声道独立物理惯性指针 · 红区峰值灯' },
+  { id: 'scope', label: 'CRT 示波器', hint: '双迹余晖示波器 · X-Y 李萨如相位 · Peak Hold 频谱' },
+  { id: 'cassette', label: '复古卡带机', hint: '烟熏透明外壳 · 专辑封面贴纸 · 随进度真实卷带' },
+];
+
+function readInitialMode(): PlayerVisualMode {
+  try {
+    const raw = localStorage.getItem(MODE_STORAGE_KEY);
+    if (raw === 'vinyl' || raw === 'vu' || raw === 'scope' || raw === 'cassette') {
+      return raw;
+    }
+  } catch {
+    // 忽略受限存储环境。
+  }
+  return 'vinyl';
+}
+
+export function PlayerStageModal() {
+  const {
+    stageOpen,
+    closeStage,
+    currentAlbum,
+    currentTrack,
+    currentIndex,
+    meta,
+    isPlaying,
+    isBuffering,
+    currentTime,
+    duration,
+    volume,
+    muted,
+    togglePlay,
+    nextTrack,
+    prevTrack,
+    seek,
+    setVolume,
+    toggleMute,
+    openDrawer,
+    getAudioElement,
+  } = useAudioPlayer();
+
+  const [mode, setMode] = useState<PlayerVisualMode>(readInitialMode);
+  const [accent, setAccent] = useState<CoverAccent>(DEFAULT_COVER_ACCENT);
+  const coverImgRef = useRef<HTMLImageElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const animRef = useRef({
+    time: 0,
+    vinylAngle: 0,
+    armProgress: isPlaying ? 1 : 0,
+    vuL: 0,
+    vuR: 0,
+    peakHold: new Array<number>(16).fill(0),
+    scopeHistory: [] as Array<Array<[number, number]>>,
+  });
+
+  const livePropsRef = useRef({
+    isPlaying,
+    progress: 0,
+    mode,
+    accent,
+    albumTitle: '',
+    artistName: '',
+  });
+  livePropsRef.current = {
+    isPlaying,
+    progress: duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0,
+    mode,
+    accent,
+    albumTitle: currentAlbum?.title || '',
+    artistName: meta?.artistName || '',
+  };
+
+  function handleSelectMode(nextMode: PlayerVisualMode) {
+    setMode(nextMode);
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // 忽略受限存储环境。
+    }
+  }
+
+  // 加载当前播放专辑的真实封面并自动提取主色调，无封面或失败时安全回退。
+  useEffect(() => {
+    const coverUrl = meta?.coverUrl;
+    if (!coverUrl) {
+      coverImgRef.current = null;
+      setAccent(DEFAULT_COVER_ACCENT);
+      return;
+    }
+
+    let active = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!active) return;
+      coverImgRef.current = img;
+      setAccent(extractCoverAccent(img));
+    };
+    img.onerror = () => {
+      if (!active) return;
+      coverImgRef.current = null;
+      setAccent(DEFAULT_COVER_ACCENT);
+    };
+    img.src = coverUrl;
+
+    return () => {
+      active = false;
+    };
+  }, [meta?.coverUrl]);
+
+  // Esc 快捷键关闭全屏演奏台
+  useEffect(() => {
+    if (!stageOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeStage();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stageOpen, closeStage]);
+
+  // 展开且播放时唤醒 Web Audio 分析器
+  useEffect(() => {
+    if (stageOpen && isPlaying) {
+      resumeAudioAnalyser(getAudioElement());
+    }
+  }, [stageOpen, isPlaying, getAudioElement]);
+
+  // 60fps 2x Retina 渲染循环（仅在全屏打开时运行）
+  useEffect(() => {
+    if (!stageOpen) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    const render = () => {
+      const st = animRef.current;
+      const props = livePropsRef.current;
+      st.time += 0.016;
+      if (props.isPlaying) {
+        st.vinylAngle += 0.02;
+      }
+      st.armProgress += ((props.isPlaying ? 1 : 0) - st.armProgress) * 0.08;
+
+      const metrics = sampleAudioMetrics(getAudioElement(), props.isPlaying);
+      const targetL = metrics.hasLiveSignal
+        ? metrics.levelL
+        : (props.isPlaying ? 0.18 + Math.abs(Math.sin(st.time * 4.2)) * 0.35 : 0.02);
+      const targetR = metrics.hasLiveSignal
+        ? metrics.levelR
+        : (props.isPlaying ? 0.16 + Math.abs(Math.cos(st.time * 4.7)) * 0.35 : 0.02);
+      st.vuL += (targetL - st.vuL) * 0.18;
+      st.vuR += (targetR - st.vuR) * 0.18;
+
+      ctx.save();
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.clearRect(0, 0, STAGE_LOGICAL_WIDTH, STAGE_LOGICAL_HEIGHT);
+
+      const renderState = {
+        time: st.time,
+        isPlaying: props.isPlaying,
+        progress: props.progress,
+        vinylAngle: st.vinylAngle,
+        armProgress: st.armProgress,
+        vuL: st.vuL,
+        vuR: st.vuR,
+        peakHold: st.peakHold,
+        scopeHistory: st.scopeHistory,
+        accent: props.accent,
+        coverImg: coverImgRef.current,
+        albumTitle: props.albumTitle,
+        artistName: props.artistName,
+        metrics,
+      };
+
+      if (props.mode === 'vinyl') drawVinylStage(ctx, renderState);
+      else if (props.mode === 'vu') drawVuStage(ctx, renderState);
+      else if (props.mode === 'scope') drawScopeStage(ctx, renderState);
+      else drawCassetteStage(ctx, renderState);
+
+      ctx.restore();
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    rafId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [stageOpen, getAudioElement]);
+
+  if (!stageOpen || !currentTrack) return null;
+
+  const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+  const activeModeMeta = MODES.find(m => m.id === mode) ?? MODES[0];
+
+  return (
+    <div
+      className="player-stage-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="沉浸唱片演奏台"
+      style={{
+        background: accent.bgGradient,
+        ['--stage-accent' as string]: accent.hex,
+        ['--stage-accent-rgb' as string]: accent.rgb,
+      }}
+    >
+      <header className="player-stage__header">
+        <div className="player-stage__modes" role="tablist" aria-label="演奏台视觉模式">
+          {MODES.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === item.id}
+              className={mode === item.id ? 'player-stage__mode-btn is-active' : 'player-stage__mode-btn'}
+              onClick={() => handleSelectMode(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="player-stage__header-actions">
+          <button
+            type="button"
+            className="player-stage__ghost-btn"
+            onClick={() => {
+              closeStage();
+              openDrawer('queue');
+            }}
+          >
+            播放列表
+          </button>
+          <button
+            type="button"
+            className="player-stage__ghost-btn"
+            aria-label="收起沉浸演奏台"
+            onClick={closeStage}
+          >
+            收起 ✕
+          </button>
+        </div>
+      </header>
+
+      <main className="player-stage__main">
+        <section className="player-stage__visual" aria-label={activeModeMeta.label}>
+          <canvas
+            ref={canvasRef}
+            width={STAGE_LOGICAL_WIDTH * 2}
+            height={STAGE_LOGICAL_HEIGHT * 2}
+            className="player-stage__canvas"
+          />
+          <p className="player-stage__hint">{activeModeMeta.hint}</p>
+        </section>
+
+        <section className="player-stage__lyrics-col" aria-label="曲目信息与同步歌词">
+          <div className="player-stage__track-meta">
+            <span className="player-stage__artist">
+              {meta?.artistName || currentAlbum?.title || 'ROCKROLL ARCHIVE'}
+            </span>
+            <h2 className="player-stage__title">{currentTrack.title}</h2>
+            {currentAlbum && (
+              <p className="player-stage__album">
+                {currentAlbum.title} · 第 {currentIndex + 1} / {currentAlbum.trackCount} 首
+              </p>
+            )}
+          </div>
+
+          <div className="player-stage__lyrics-wrap">
+            <LyricsPanel
+              album={currentAlbum}
+              track={currentTrack}
+              artistName={meta?.artistName}
+              currentTime={currentTime}
+              duration={duration}
+              onSeek={seek}
+            />
+          </div>
+        </section>
+      </main>
+
+      <footer className="player-stage__footer">
+        <div className="player-stage__progress-row">
+          <span className="player-stage__time">{formatPlayerTime(currentTime)}</span>
+          <input
+            type="range"
+            className="player-stage__slider"
+            min={0}
+            max={duration || 1}
+            step={0.5}
+            value={Math.min(currentTime, duration || 1)}
+            style={{ ['--progress' as string]: `${(progressRatio * 100).toFixed(2)}%` }}
+            aria-label="播放进度"
+            onChange={e => seek(Number(e.target.value))}
+          />
+          <span className="player-stage__time">{formatPlayerTime(duration)}</span>
+        </div>
+
+        <div className="player-stage__controls-row">
+          <div className="player-stage__spacer" />
+          <div className="player-stage__transport">
+            <button
+              type="button"
+              className="player-stage__ctrl-btn"
+              aria-label="上一首"
+              onClick={prevTrack}
+            >
+              ⏮
+            </button>
+            <button
+              type="button"
+              className="player-stage__play-btn"
+              aria-label={isPlaying ? '暂停' : '播放'}
+              onClick={togglePlay}
+            >
+              {isBuffering ? '…' : (isPlaying ? '❚❚' : '▶')}
+            </button>
+            <button
+              type="button"
+              className="player-stage__ctrl-btn"
+              aria-label="下一首"
+              disabled={!currentAlbum || currentIndex >= currentAlbum.tracks.length - 1}
+              onClick={nextTrack}
+            >
+              ⏭
+            </button>
+          </div>
+
+          <div className="player-stage__volume">
+            <button
+              type="button"
+              className="player-stage__ctrl-btn"
+              aria-label={muted || volume === 0 ? '取消静音' : '静音'}
+              onClick={toggleMute}
+            >
+              {muted || volume === 0 ? '🔇' : '🔊'}
+            </button>
+            <input
+              type="range"
+              className="player-stage__volume-slider"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              aria-label="音量"
+              onChange={e => setVolume(Number(e.target.value))}
+            />
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

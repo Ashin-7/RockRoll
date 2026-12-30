@@ -41,6 +41,8 @@ export interface AudioPlayerContextValue {
   error: string;
   drawerOpen: boolean;
   drawerTab: PlayerDrawerTab;
+  stageOpen: boolean;
+  getAudioElement: () => HTMLAudioElement | null;
   playTrack: (album: AlbumAudioCollection, trackIndex?: number, meta?: PlayMeta) => void;
   togglePlay: () => void;
   nextTrack: () => void;
@@ -52,6 +54,8 @@ export interface AudioPlayerContextValue {
   openDrawer: (tab?: PlayerDrawerTab) => void;
   closeDrawer: () => void;
   setDrawerTab: (tab: PlayerDrawerTab) => void;
+  openStage: () => void;
+  closeStage: () => void;
 }
 
 const VOLUME_STORAGE_KEY = 'rockroll.player.volume';
@@ -87,6 +91,8 @@ const DEFAULT_CONTEXT: AudioPlayerContextValue = {
   error: '',
   drawerOpen: false,
   drawerTab: 'queue',
+  stageOpen: false,
+  getAudioElement: () => null,
   playTrack: NOOP,
   togglePlay: NOOP,
   nextTrack: NOOP,
@@ -98,6 +104,8 @@ const DEFAULT_CONTEXT: AudioPlayerContextValue = {
   openDrawer: NOOP,
   closeDrawer: NOOP,
   setDrawerTab: NOOP,
+  openStage: NOOP,
+  closeStage: NOOP,
 };
 
 const PlayerContext = createContext<AudioPlayerContextValue>(DEFAULT_CONTEXT);
@@ -129,6 +137,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
   const [error, setError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<PlayerDrawerTab>('queue');
+  const [stageOpen, setStageOpen] = useState(false);
 
   const isAuthenticated = Boolean(session?.id);
   const currentTrack = currentAlbum && currentIndex >= 0
@@ -151,6 +160,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     setDuration(0);
     setError('');
     setDrawerOpen(false);
+    setStageOpen(false);
   }, []);
 
   useEffect(() => {
@@ -311,6 +321,17 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     setDrawerOpen(false);
   }, []);
 
+  const openStage = useCallback(() => {
+    setDrawerOpen(false);
+    setStageOpen(true);
+  }, []);
+
+  const closeStage = useCallback(() => {
+    setStageOpen(false);
+  }, []);
+
+  const getAudioElement = useCallback(() => audioRef.current, []);
+
   // 同步浏览器/系统媒体键（Media Session API）
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -352,6 +373,8 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     error,
     drawerOpen,
     drawerTab,
+    stageOpen,
+    getAudioElement,
     playTrack,
     togglePlay,
     nextTrack,
@@ -363,6 +386,8 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     openDrawer,
     closeDrawer,
     setDrawerTab,
+    openStage,
+    closeStage,
   }), [
     isAuthenticated,
     configured,
@@ -381,6 +406,8 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     error,
     drawerOpen,
     drawerTab,
+    stageOpen,
+    getAudioElement,
     playTrack,
     togglePlay,
     nextTrack,
@@ -391,6 +418,8 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     stopAndReset,
     openDrawer,
     closeDrawer,
+    openStage,
+    closeStage,
   ]);
 
   return (
