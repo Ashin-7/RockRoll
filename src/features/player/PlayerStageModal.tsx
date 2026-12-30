@@ -8,7 +8,8 @@ import {
 } from './audioVisualizer';
 import { LyricsPanel } from './LyricsPanel';
 import { formatPlayerTime } from './player.service';
-import { useAudioPlayer } from './PlayerContext';
+import { useAudioPlayer, type PlayerPlayMode } from './PlayerContext';
+import { exportSharePoster } from './sharePoster';
 import {
   drawCassetteStage,
   drawScopeStage,
@@ -21,6 +22,12 @@ import {
 import './PlayerStageModal.css';
 
 const MODE_STORAGE_KEY = 'rockroll.player.visualMode';
+
+const PLAY_MODE_META: Record<PlayerPlayMode, { icon: string; label: string }> = {
+  list: { icon: '↻', label: '顺序播放' },
+  'repeat-one': { icon: '↻1', label: '单曲循环' },
+  shuffle: { icon: '⇄', label: '随机漫游' },
+};
 
 const MODES: Array<{ id: PlayerVisualMode; label: string }> = [
   { id: 'vinyl', label: '黑胶唱机' },
@@ -55,20 +62,24 @@ export function PlayerStageModal() {
     duration,
     volume,
     muted,
+    playMode,
     togglePlay,
     nextTrack,
     prevTrack,
     seek,
     setVolume,
     toggleMute,
+    cyclePlayMode,
     openDrawer,
     getAudioElement,
   } = useAudioPlayer();
 
   const [mode, setMode] = useState<PlayerVisualMode>(readInitialMode);
   const [accent, setAccent] = useState<CoverAccent>(DEFAULT_COVER_ACCENT);
+  const [posterTip, setPosterTip] = useState('');
   const coverImgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lyricsWrapRef = useRef<HTMLDivElement | null>(null);
 
   const animRef = useRef({
     time: 0,
@@ -134,15 +145,42 @@ export function PlayerStageModal() {
     };
   }, [meta?.coverUrl]);
 
-  // Esc 快捷键关闭全屏演奏台
+  // Esc 收起，1-4 快捷切换 4 种演奏台模式
   useEffect(() => {
     if (!stageOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeStage();
+      if (e.key === 'Escape') {
+        closeStage();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (e.key === '1') handleSelectMode('vinyl');
+      else if (e.key === '2') handleSelectMode('vu');
+      else if (e.key === '3') handleSelectMode('scope');
+      else if (e.key === '4') handleSelectMode('cassette');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [stageOpen, closeStage]);
+
+  function handleExportPoster() {
+    if (!currentTrack) return;
+    const activeLyricText =
+      lyricsWrapRef.current?.querySelector('.global-player-lyric-line.is-active')?.textContent?.trim() || null;
+    const ok = exportSharePoster({
+      trackTitle: currentTrack.title,
+      albumTitle: currentAlbum?.title || '',
+      artistName: meta?.artistName || '',
+      coverImg: coverImgRef.current,
+      accent,
+      quote: activeLyricText,
+    });
+    if (ok) {
+      setPosterTip('已导出');
+      window.setTimeout(() => setPosterTip(''), 1800);
+    }
+  }
 
   // 展开且播放时唤醒 Web Audio 分析器
   useEffect(() => {
@@ -249,6 +287,14 @@ export function PlayerStageModal() {
           <button
             type="button"
             className="player-stage__ghost-btn"
+            title="导出当前专辑杂志风分享海报（PNG）"
+            onClick={handleExportPoster}
+          >
+            {posterTip || '分享海报'}
+          </button>
+          <button
+            type="button"
+            className="player-stage__ghost-btn"
             onClick={() => {
               closeStage();
               openDrawer('queue');
@@ -290,7 +336,7 @@ export function PlayerStageModal() {
             )}
           </div>
 
-          <div className="player-stage__lyrics-wrap">
+          <div ref={lyricsWrapRef} className="player-stage__lyrics-wrap">
             <LyricsPanel
               album={currentAlbum}
               track={currentTrack}
@@ -321,7 +367,16 @@ export function PlayerStageModal() {
         </div>
 
         <div className="player-stage__controls-row">
-          <div className="player-stage__spacer" />
+          <div className="player-stage__spacer">
+            <button
+              type="button"
+              className="player-stage__ghost-btn"
+              title={`切换播放模式（当前：${PLAY_MODE_META[playMode].label}）`}
+              onClick={cyclePlayMode}
+            >
+              {PLAY_MODE_META[playMode].icon} {PLAY_MODE_META[playMode].label}
+            </button>
+          </div>
           <div className="player-stage__transport">
             <button
               type="button"
@@ -343,7 +398,7 @@ export function PlayerStageModal() {
               type="button"
               className="player-stage__ctrl-btn"
               aria-label="下一首"
-              disabled={!currentAlbum || currentIndex >= currentAlbum.tracks.length - 1}
+              disabled={playMode !== 'shuffle' && (!currentAlbum || currentIndex >= currentAlbum.tracks.length - 1)}
               onClick={nextTrack}
             >
               ⏭

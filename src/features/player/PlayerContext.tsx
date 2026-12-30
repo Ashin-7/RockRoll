@@ -24,6 +24,7 @@ export interface PlayMeta {
 }
 
 export type PlayerDrawerTab = 'lyrics' | 'queue' | 'albums';
+export type PlayerPlayMode = 'list' | 'repeat-one' | 'shuffle';
 
 export interface AudioPlayerContextValue {
   enabled: boolean;
@@ -39,6 +40,7 @@ export interface AudioPlayerContextValue {
   duration: number;
   volume: number;
   muted: boolean;
+  playMode: PlayerPlayMode;
   error: string;
   drawerOpen: boolean;
   drawerTab: PlayerDrawerTab;
@@ -51,6 +53,7 @@ export interface AudioPlayerContextValue {
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
   toggleMute: () => void;
+  cyclePlayMode: () => void;
   closePlayer: () => void;
   openDrawer: (tab?: PlayerDrawerTab) => void;
   closeDrawer: () => void;
@@ -60,6 +63,24 @@ export interface AudioPlayerContextValue {
 }
 
 const VOLUME_STORAGE_KEY = 'rockroll.player.volume';
+const PLAY_MODE_STORAGE_KEY = 'rockroll.player.playMode';
+
+function readInitialPlayMode(): PlayerPlayMode {
+  try {
+    const raw = localStorage.getItem(PLAY_MODE_STORAGE_KEY);
+    if (raw === 'list' || raw === 'repeat-one' || raw === 'shuffle') return raw;
+  } catch {
+    // 忽略受限存储环境。
+  }
+  return 'list';
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return target.isContentEditable;
+}
 
 function readInitialVolume(): number {
   try {
@@ -89,6 +110,7 @@ const DEFAULT_CONTEXT: AudioPlayerContextValue = {
   duration: 0,
   volume: 0.85,
   muted: false,
+  playMode: 'list',
   error: '',
   drawerOpen: false,
   drawerTab: 'queue',
@@ -101,6 +123,7 @@ const DEFAULT_CONTEXT: AudioPlayerContextValue = {
   seek: NOOP,
   setVolume: NOOP,
   toggleMute: NOOP,
+  cyclePlayMode: NOOP,
   closePlayer: NOOP,
   openDrawer: NOOP,
   closeDrawer: NOOP,
@@ -135,6 +158,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(readInitialVolume);
   const [muted, setMuted] = useState(false);
+  const [playMode, setPlayMode] = useState<PlayerPlayMode>(readInitialPlayMode);
   const [error, setError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<PlayerDrawerTab>('queue');
@@ -267,7 +291,27 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     }
   }, [currentTrack]);
 
+  const playRandomTrack = useCallback(() => {
+    const nonEmpty = albums.filter(a => a.tracks.length > 0);
+    if (!nonEmpty.length) return;
+    // 优先在全部专辑里随机漫游，避免连续撞到当前同一首。
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const album = nonEmpty[Math.floor(Math.random() * nonEmpty.length)];
+      const idx = Math.floor(Math.random() * album.tracks.length);
+      if (album.folderName !== currentAlbum?.folderName || idx !== currentIndex || nonEmpty.length === 1) {
+        startPlayback(album, idx, album.folderName === currentAlbum?.folderName ? (meta ?? undefined) : undefined);
+        return;
+      }
+    }
+    const fallback = nonEmpty[0];
+    startPlayback(fallback, 0);
+  }, [albums, currentAlbum?.folderName, currentIndex, meta, startPlayback]);
+
   const nextTrack = useCallback(() => {
+    if (playMode === 'shuffle') {
+      playRandomTrack();
+      return;
+    }
     if (!currentAlbum || currentIndex < 0) return;
     const nextIdx = currentIndex + 1;
     if (nextIdx >= currentAlbum.tracks.length) {
@@ -275,7 +319,20 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
       return;
     }
     startPlayback(currentAlbum, nextIdx, meta ?? undefined);
-  }, [currentAlbum, currentIndex, meta, startPlayback]);
+  }, [currentAlbum, currentIndex, meta, playMode, playRandomTrack, startPlayback]);
+
+  const handleTrackEnded = useCallback(() => {
+    if (playMode === 'repeat-one') {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.currentTime = 0;
+        setCurrentTime(0);
+        audio.play().then(() => setIsPlaying(true), () => setIsPlaying(false));
+      }
+      return;
+    }
+    nextTrack();
+  }, [nextTrack, playMode]);
 
   const prevTrack = useCallback(() => {
     const audio = audioRef.current;
@@ -313,6 +370,19 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     setMuted(value => !value);
   }, []);
 
+  const cyclePlayMode = useCallback(() => {
+    setPlayMode(prev => {
+      const next: PlayerPlayMode =
+        prev === 'list' ? 'repeat-one' : prev === 'repeat-one' ? 'shuffle' : 'list';
+      try {
+        localStorage.setItem(PLAY_MODE_STORAGE_KEY, next);
+      } catch {
+        // 忽略受限存储环境。
+      }
+      return next;
+    });
+  }, []);
+
   const openDrawer = useCallback((tab?: PlayerDrawerTab) => {
     if (tab) setDrawerTab(tab);
     setDrawerOpen(true);
@@ -332,6 +402,37 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
   }, []);
 
   const getAudioElement = useCallback(() => audioRef.current, []);
+
+  // 全局播放快捷键：Space 播放/暂停，←/→ 快退快进 5s，Shift+←/→ 切歌，M 静音，F 开关演奏台。
+  useEffect(() => {
+    if (!currentTrack) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (e.shiftKey) nextTrack();
+        else seek((audioRef.current?.currentTime ?? currentTime) + 5);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (e.shiftKey) prevTrack();
+        else seek((audioRef.current?.currentTime ?? currentTime) - 5);
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        toggleMute();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setStageOpen(prev => {
+          if (!prev) setDrawerOpen(false);
+          return !prev;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentTrack, currentTime, nextTrack, prevTrack, seek, toggleMute, togglePlay]);
 
   // 从抽屉直接点播本地音频专辑时自动补全封面与艺人名。
   useEffect(() => {
@@ -390,6 +491,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     duration,
     volume,
     muted,
+    playMode,
     error,
     drawerOpen,
     drawerTab,
@@ -402,6 +504,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     seek,
     setVolume,
     toggleMute,
+    cyclePlayMode,
     closePlayer: stopAndReset,
     openDrawer,
     closeDrawer,
@@ -423,6 +526,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     duration,
     volume,
     muted,
+    playMode,
     error,
     drawerOpen,
     drawerTab,
@@ -435,6 +539,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
     seek,
     setVolume,
     toggleMute,
+    cyclePlayMode,
     stopAndReset,
     openDrawer,
     closeDrawer,
@@ -459,7 +564,7 @@ export function PlayerProvider({ session, children }: PlayerProviderProps) {
           setIsBuffering(false);
         }}
         onPause={() => setIsPlaying(false)}
-        onEnded={() => nextTrack()}
+        onEnded={handleTrackEnded}
         onError={() => {
           setIsPlaying(false);
           setIsBuffering(false);

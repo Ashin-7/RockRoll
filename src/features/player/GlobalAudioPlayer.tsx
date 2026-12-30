@@ -2,9 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { sampleAudioMetrics } from './audioVisualizer';
 import { LyricsPanel } from './LyricsPanel';
 import { formatPlayerTime } from './player.service';
-import { useAudioPlayer } from './PlayerContext';
+import { useAudioPlayer, type PlayerPlayMode } from './PlayerContext';
 import { PlayerStageModal } from './PlayerStageModal';
 import './GlobalAudioPlayer.css';
+
+const BAR_MODE_META: Record<PlayerPlayMode, { icon: string; label: string }> = {
+  list: { icon: '↻', label: '顺序播放' },
+  'repeat-one': { icon: '↻1', label: '单曲循环' },
+  shuffle: { icon: '⇄', label: '随机漫游' },
+};
 
 function MiniSpectrum({
   isPlaying,
@@ -75,6 +81,7 @@ export function GlobalAudioPlayer() {
     duration,
     volume,
     muted,
+    playMode,
     error,
     drawerOpen,
     drawerTab,
@@ -87,6 +94,7 @@ export function GlobalAudioPlayer() {
     seek,
     setVolume,
     toggleMute,
+    cyclePlayMode,
     closePlayer,
     openDrawer,
     closeDrawer,
@@ -295,6 +303,15 @@ export function GlobalAudioPlayer() {
               <div className="global-player-bar__controls">
                 <button
                   type="button"
+                  className={playMode !== 'list' ? 'global-player-icon-btn is-active' : 'global-player-icon-btn'}
+                  aria-label={`播放模式：${BAR_MODE_META[playMode].label}`}
+                  title={`切换播放模式（当前：${BAR_MODE_META[playMode].label}）`}
+                  onClick={cyclePlayMode}
+                >
+                  {BAR_MODE_META[playMode].icon}
+                </button>
+                <button
+                  type="button"
                   className="global-player-icon-btn"
                   aria-label="上一首"
                   onClick={prevTrack}
@@ -313,7 +330,7 @@ export function GlobalAudioPlayer() {
                   type="button"
                   className="global-player-icon-btn"
                   aria-label="下一首"
-                  disabled={!currentAlbum || currentIndex >= currentAlbum.tracks.length - 1}
+                  disabled={playMode !== 'shuffle' && (!currentAlbum || currentIndex >= currentAlbum.tracks.length - 1)}
                   onClick={nextTrack}
                 >
                   ⏭
