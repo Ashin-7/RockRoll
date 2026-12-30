@@ -47,104 +47,114 @@ function truncateText(text: string, maxLen: number): string {
 }
 
 export function drawVinylStage(ctx: CanvasRenderingContext2D, state: StageRenderState) {
-  const { time, isPlaying, progress, vinylAngle, armProgress, accent, coverImg, metrics } = state;
+  const { time, progress, vinylAngle, armProgress, accent, coverImg } = state;
   const cx = 198;
   const cy = 132;
-  const r = 98;
+  const r = 104;
 
   const sh = ctx.createRadialGradient(cx, cy + 6, r * 0.6, cx, cy + 6, r + 26);
-  sh.addColorStop(0, 'rgba(0,0,0,0.65)');
+  sh.addColorStop(0, 'rgba(0,0,0,0.68)');
   sh.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = sh;
   ctx.beginPath();
   ctx.arc(cx, cy + 6, r + 26, 0, Math.PI * 2);
   ctx.fill();
 
-  // 外圈实时频谱脉冲环（读取真实 Web Audio 频谱，静音/暂停时平滑收束）
-  const bars = 64;
-  const spec = metrics.spectrum;
-  for (let i = 0; i < bars; i++) {
-    const a = (i / bars) * Math.PI * 2 - Math.PI / 2;
-    const binIdx = Math.min(spec.length - 1, Math.floor((i / bars) * Math.min(48, spec.length)));
-    const liveBin = metrics.hasLiveSignal ? spec[binIdx] / 255 : 0;
-    const fallbackPulse = isPlaying && !metrics.hasLiveSignal
-      ? 0.25 + Math.abs(Math.sin(time * 5 + i * 0.45)) * 0.35
-      : 0;
-    const amp = isPlaying ? 3 + (liveBin || fallbackPulse) * 16 + metrics.bass * 6 : 2;
-    ctx.strokeStyle = `rgba(${accent.rgb}, ${isPlaying ? 0.56 : 0.16})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5));
-    ctx.lineTo(cx + Math.cos(a) * (r + 5 + amp), cy + Math.sin(a) * (r + 5 + amp));
-    ctx.stroke();
-  }
+  const hasCover = Boolean(coverImg && coverImg.complete && coverImg.naturalWidth > 0);
 
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(vinylAngle);
 
-  const discGrad = ctx.createRadialGradient(0, 0, 34, 0, 0, r);
+  // 黑胶最外圈压边底座
+  const discGrad = ctx.createRadialGradient(0, 0, 24, 0, 0, r);
   discGrad.addColorStop(0, '#161619');
-  discGrad.addColorStop(0.65, '#09090b');
-  discGrad.addColorStop(0.97, '#18181c');
-  discGrad.addColorStop(1, '#323238');
+  discGrad.addColorStop(0.75, '#09090b');
+  discGrad.addColorStop(0.96, '#1a1a1f');
+  discGrad.addColorStop(1, '#34343b');
   ctx.fillStyle = discGrad;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
 
-  for (let gr = 44; gr < r - 3; gr += 3.6) {
-    const isGap = Math.abs(gr - 66) < 2 || Math.abs(gr - 84) < 2;
-    ctx.strokeStyle = isGap ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = isGap ? 1.2 : 0.7;
+  if (hasCover && coverImg) {
+    // 整盘彩胶（Picture Disc）：真实专辑封面铺满黑胶盘面，叠加细腻黑胶压纹与中心孔
+    const artR = r - 7;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(0, 0, gr, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // 中心圆标：真实专辑封面圆形裁切，无封面时回退复古琥珀厂牌标
-  const lr = 38;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, lr, 0, Math.PI * 2);
-  ctx.clip();
-  if (coverImg && coverImg.complete && coverImg.naturalWidth > 0) {
+    ctx.arc(0, 0, artR, 0, Math.PI * 2);
+    ctx.clip();
     const minSide = Math.min(coverImg.naturalWidth, coverImg.naturalHeight);
     const sx = (coverImg.naturalWidth - minSide) / 2;
     const sy = (coverImg.naturalHeight - minSide) / 2;
-    ctx.drawImage(coverImg, sx, sy, minSide, minSide, -lr, -lr, lr * 2, lr * 2);
-    const vig = ctx.createRadialGradient(0, 0, lr * 0.55, 0, 0, lr);
+    ctx.drawImage(coverImg, sx, sy, minSide, minSide, -artR, -artR, artR * 2, artR * 2);
+
+    // 柔和暗角让边缘自然融入黑胶外圈
+    const vig = ctx.createRadialGradient(0, 0, artR * 0.65, 0, 0, artR);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.28)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.34)');
     ctx.fillStyle = vig;
-    ctx.fillRect(-lr, -lr, lr * 2, lr * 2);
+    ctx.fillRect(-artR, -artR, artR * 2, artR * 2);
+
+    // 叠加细腻同心黑胶密纹压痕（保留封面清晰度的同时呈现真实唱片质感）
+    for (let gr = 20; gr < artR - 2; gr += 4.2) {
+      const isGap = Math.abs(gr - 56) < 2 || Math.abs(gr - 80) < 2;
+      ctx.strokeStyle = isGap ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = isGap ? 1.1 : 0.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 封面内圈黑胶压环
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, artR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 中心压环微边框
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
+    // 无封面专辑回退经典全黑胶 + 复古琥珀厂牌标
+    for (let gr = 52; gr < r - 3; gr += 3.6) {
+      const isGap = Math.abs(gr - 72) < 2 || Math.abs(gr - 90) < 2;
+      ctx.strokeStyle = isGap ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = isGap ? 1.2 : 0.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const lr = 44;
     ctx.fillStyle = accent.hex;
-    ctx.fillRect(-lr, -lr, lr * 2, lr * 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, lr, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = '#181615';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(0, 0, lr - 5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = '#181615';
-    ctx.font = 'bold 7.5px Georgia, serif';
+    ctx.font = 'bold 8px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('ROCKROLL', 0, -13);
-    ctx.font = '6px monospace';
-    ctx.fillText('SIDE A · 33⅓', 0, 20);
+    ctx.fillText('ROCKROLL', 0, -14);
+    ctx.font = '6.5px monospace';
+    ctx.fillText('SIDE A · 33⅓', 0, 21);
   }
-  ctx.restore();
 
-  ctx.strokeStyle = '#0e0e10';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, lr, 0, Math.PI * 2);
-  ctx.stroke();
+  // 主轴中心孔 + 金属微环
   ctx.fillStyle = '#0c0c0e';
-  ctx.strokeStyle = '#8b8780';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#9c9890';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
