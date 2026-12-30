@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_COVER_ACCENT,
+  DEFAULT_COVER_PALETTE,
   extractCoverAccent,
+  extractCoverPalette,
   resumeAudioAnalyser,
   sampleAudioMetrics,
   type CoverAccent,
@@ -9,7 +11,12 @@ import {
 import { LyricsPanel } from './LyricsPanel';
 import { formatPlayerTime } from './player.service';
 import { useAudioPlayer, type PlayerPlayMode } from './PlayerContext';
-import { exportSharePoster } from './sharePoster';
+import {
+  downloadPosterDataUrl,
+  POSTER_TEMPLATES,
+  renderSharePosterDataUrl,
+  type PosterTemplateId,
+} from './sharePoster';
 import {
   drawCassetteStage,
   drawScopeStage,
@@ -76,7 +83,11 @@ export function PlayerStageModal() {
 
   const [mode, setMode] = useState<PlayerVisualMode>(readInitialMode);
   const [accent, setAccent] = useState<CoverAccent>(DEFAULT_COVER_ACCENT);
-  const [posterTip, setPosterTip] = useState('');
+  const [palette, setPalette] = useState<string[]>(DEFAULT_COVER_PALETTE);
+  const [posterOpen, setPosterOpen] = useState(false);
+  const [posterTemplate, setPosterTemplate] = useState<PosterTemplateId>('receipt');
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [posterQuote, setPosterQuote] = useState<string | null>(null);
   const coverImgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lyricsWrapRef = useRef<HTMLDivElement | null>(null);
@@ -117,43 +128,80 @@ export function PlayerStageModal() {
     }
   }
 
-  // 加载当前播放专辑的真实封面并自动提取主色调，无封面或失败时安全回退。
+  // 加载当前播放专辑的真实封面并自动提取主色调与 4 色卡；优先启用 anonymous CORS 以支持海报无损导出。
   useEffect(() => {
     const coverUrl = meta?.coverUrl;
     if (!coverUrl) {
       coverImgRef.current = null;
       setAccent(DEFAULT_COVER_ACCENT);
+      setPalette(DEFAULT_COVER_PALETTE);
       return;
     }
 
     let active = true;
-    const img = new Image();
-    img.onload = () => {
-      if (!active) return;
-      coverImgRef.current = img;
-      setAccent(extractCoverAccent(img));
+    const load = (withCors: boolean) => {
+      const img = new Image();
+      if (withCors) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (!active) return;
+        coverImgRef.current = img;
+        setAccent(extractCoverAccent(img));
+        setPalette(extractCoverPalette(img));
+      };
+      img.onerror = () => {
+        if (!active) return;
+        if (withCors) {
+          load(false);
+          return;
+        }
+        coverImgRef.current = null;
+        setAccent(DEFAULT_COVER_ACCENT);
+        setPalette(DEFAULT_COVER_PALETTE);
+      };
+      img.src = coverUrl;
     };
-    img.onerror = () => {
-      if (!active) return;
-      coverImgRef.current = null;
-      setAccent(DEFAULT_COVER_ACCENT);
-    };
-    img.src = coverUrl;
 
+    load(true);
     return () => {
       active = false;
     };
   }, [meta?.coverUrl]);
 
-  // Esc 收起，1-4 快捷切换 4 种演奏台模式
+  // 演奏台关闭时顺带关闭海报预览弹窗
+  useEffect(() => {
+    if (!stageOpen) setPosterOpen(false);
+  }, [stageOpen]);
+
+  // 海报预览弹窗打开或切换模板时，实时渲染高清 PNG 数据地址
+  useEffect(() => {
+    if (!posterOpen || !currentTrack) return;
+    const url = renderSharePosterDataUrl({
+      template: posterTemplate,
+      trackTitle: currentTrack.title,
+      albumTitle: currentAlbum?.title || '',
+      artistName: meta?.artistName || '',
+      tracks: currentAlbum?.tracks ?? [],
+      currentIndex: Math.max(0, currentIndex),
+      currentTime,
+      duration,
+      coverImg: coverImgRef.current,
+      accent,
+      palette,
+      quote: posterQuote,
+    });
+    setPosterUrl(url);
+  }, [posterOpen, posterTemplate, currentTrack, currentAlbum, meta?.artistName, currentIndex, accent, palette, posterQuote]);
+
+  // Esc 优先关海报弹窗，其次关演奏台；1-4 快捷切换 4 种演奏台模式
   useEffect(() => {
     if (!stageOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closeStage();
+        if (posterOpen) setPosterOpen(false);
+        else closeStage();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (posterOpen || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (e.key === '1') handleSelectMode('vinyl');
       else if (e.key === '2') handleSelectMode('vu');
@@ -162,24 +210,14 @@ export function PlayerStageModal() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stageOpen, closeStage]);
+  }, [stageOpen, posterOpen, closeStage]);
 
-  function handleExportPoster() {
+  function handleOpenPoster() {
     if (!currentTrack) return;
     const activeLyricText =
       lyricsWrapRef.current?.querySelector('.global-player-lyric-line.is-active')?.textContent?.trim() || null;
-    const ok = exportSharePoster({
-      trackTitle: currentTrack.title,
-      albumTitle: currentAlbum?.title || '',
-      artistName: meta?.artistName || '',
-      coverImg: coverImgRef.current,
-      accent,
-      quote: activeLyricText,
-    });
-    if (ok) {
-      setPosterTip('已导出');
-      window.setTimeout(() => setPosterTip(''), 1800);
-    }
+    setPosterQuote(activeLyricText);
+    setPosterOpen(true);
   }
 
   // 展开且播放时唤醒 Web Audio 分析器
@@ -287,10 +325,10 @@ export function PlayerStageModal() {
           <button
             type="button"
             className="player-stage__ghost-btn"
-            title="导出当前专辑杂志风分享海报（PNG）"
-            onClick={handleExportPoster}
+            title="生成四款独立唱片志分享海报并保存"
+            onClick={handleOpenPoster}
           >
-            {posterTip || '分享海报'}
+            分享海报
           </button>
           <button
             type="button"
@@ -427,6 +465,70 @@ export function PlayerStageModal() {
           </div>
         </div>
       </footer>
+      {posterOpen && (
+        <div
+          className="player-poster-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="分享海报预览"
+          onClick={e => {
+            if (e.target === e.currentTarget) setPosterOpen(false);
+          }}
+        >
+          <div className="player-poster-dialog">
+            <div className="player-poster-dialog__head">
+              <div className="player-stage__modes" role="tablist" aria-label="海报模板切换">
+                {POSTER_TEMPLATES.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={posterTemplate === item.id}
+                    className={posterTemplate === item.id ? 'player-stage__mode-btn is-active' : 'player-stage__mode-btn'}
+                    onClick={() => setPosterTemplate(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="player-stage__ghost-btn"
+                aria-label="关闭海报预览"
+                onClick={() => setPosterOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="player-poster-dialog__body">
+              {posterUrl ? (
+                <img
+                  src={posterUrl}
+                  alt={`${currentTrack.title} 分享海报`}
+                  className="player-poster-dialog__img"
+                />
+              ) : (
+                <p className="player-poster-dialog__empty">正在生成海报…</p>
+              )}
+            </div>
+
+            <div className="player-poster-dialog__foot">
+              <span className="player-poster-dialog__tip">右键图片可直接复制或另存</span>
+              <button
+                type="button"
+                className="player-poster-dialog__save"
+                disabled={!posterUrl}
+                onClick={() => {
+                  if (posterUrl) downloadPosterDataUrl(posterUrl, currentTrack.title, posterTemplate);
+                }}
+              >
+                保存 PNG 海报
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -186,6 +186,67 @@ function toHex(r: number, g: number, b: number): string {
   return `#${[r, g, b].map(v => clampColor(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
+export const DEFAULT_COVER_PALETTE = ['#D99B4E', '#B5633B', '#544538', '#1A1918'];
+
+export function extractCoverPalette(img: HTMLImageElement | null): string[] {
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    return DEFAULT_COVER_PALETTE;
+  }
+  try {
+    const sample = document.createElement('canvas');
+    sample.width = 24;
+    sample.height = 24;
+    const sctx = sample.getContext('2d');
+    if (!sctx) return DEFAULT_COVER_PALETTE;
+    sctx.drawImage(img, 0, 0, 24, 24);
+    const { data } = sctx.getImageData(0, 0, 24, 24);
+
+    // 将像素按色相/亮度分成 4 个代表色桶，提取真实的专辑主色卡。
+    const buckets: Array<{ r: number; g: number; b: number; sat: number; lum: number }> = [];
+    for (let i = 0; i < data.length; i += 16) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const sat = max === 0 ? 0 : (max - min) / max;
+      const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+      buckets.push({ r, g, b, sat, lum });
+    }
+    if (!buckets.length) return DEFAULT_COVER_PALETTE;
+
+    const pickDistinct = (
+      scoreFn: (p: { r: number; g: number; b: number; sat: number; lum: number }) => number,
+      chosen: Array<{ r: number; g: number; b: number }>,
+    ) => {
+      let best = buckets[0];
+      let bestScore = -Infinity;
+      for (const p of buckets) {
+        const minDist = chosen.reduce(
+          (acc, c) => Math.min(acc, Math.abs(p.r - c.r) + Math.abs(p.g - c.g) + Math.abs(p.b - c.b)),
+          999,
+        );
+        const score = scoreFn(p) + Math.min(180, minDist) * 0.8;
+        if (score > bestScore) {
+          bestScore = score;
+          best = p;
+        }
+      }
+      chosen.push(best);
+      return toHex(best.r, best.g, best.b).toUpperCase();
+    };
+
+    const chosen: Array<{ r: number; g: number; b: number }> = [];
+    const c1 = pickDistinct(p => p.sat * 220 + (p.lum > 0.25 && p.lum < 0.8 ? 80 : 0), chosen);
+    const c2 = pickDistinct(p => p.sat * 140 + p.lum * 90, chosen);
+    const c3 = pickDistinct(p => (1 - Math.abs(p.lum - 0.35)) * 120, chosen);
+    const c4 = pickDistinct(p => (1 - p.lum) * 160, chosen);
+    return [c1, c2, c3, c4];
+  } catch {
+    return DEFAULT_COVER_PALETTE;
+  }
+}
+
 export function extractCoverAccent(img: HTMLImageElement | null): CoverAccent {
   if (!img || !img.complete || img.naturalWidth === 0) {
     return DEFAULT_COVER_ACCENT;
